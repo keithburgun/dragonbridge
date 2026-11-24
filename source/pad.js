@@ -89,11 +89,12 @@ function upkeep() {
     const co = q('#coach'), cs = co.hidden ? '' : co.textContent.slice(0, 60);
     if (cs !== coachSig) { coachSig = cs; const b = !co.hidden && co.querySelector('[data-a]'); if (b) setCur(b); }   // the tutorial coach speaks: go to its button
     const r = myReq(), m = game(), sig = r ? r : m && m.rp ? 'rp' : null;
-    if (sig !== reqPrev && !(sig === 'rp' && !q('#opts [data-v=play]'))) { reqPrev = sig; if (sig) forReq(); }   // a new choice in front of you (or a replay): the highlight goes to it; coming back from a menu to the same choice, it stays put
+    if (sig !== reqPrev && !(sig === 'rp' && !q('#opts [data-v=play]'))) { if (!sig || forReq()) reqPrev = sig; }   // a new choice in front of you (or a replay): the highlight goes to it; coming back from a menu to the same choice, it stays put
   }
   if (on && cur && !cur.classList.contains('padf')) cur.classList.add('padf');
 }
-function forReq() { if (cur && cur.closest('#coach')) return; const t = gameDefault(cands(q('#game'))); if (t) setCur(t); }
+/* (False if what you choose from is not on screen yet — the cards are still being laid out — so it is tried again.) */
+function forReq() { if (cur && cur.closest('#coach')) return true; const t = gameDefault(cands(q('#game'))); if (t) setCur(t); return !!t; }
 
 function move(dx, dy) {
   const sc = scopeEl(), L = cands(sc); if (!L.length) return;

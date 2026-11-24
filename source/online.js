@@ -161,7 +161,7 @@ function onlCheckAns() {
 /* ---- guest side ---- */
 function onlGuestStart(st) {
   rpStop(); ONL.started = true; ONL.seen = 0; ONL.answered = null; ONL.log = [];
-  M = {G: {S: st.view, req: null, over: false, decs: [], snap: null}, cfg: {mode: 'online', online: 'guest', wiz: st.view.wiz.slice(), ed: st.view.ed}, busy: false, fresh: true, id: st.gid};
+  M = {G: {S: st.view, req: null, over: false, decs: [], snap: null}, cfg: {mode: 'online', online: 'guest', wiz: st.view.wiz.slice(), ed: st.view.ed}, busy: false, fresh: true, id: st.gid, opening: true};
   resetStage(); $('#ticker').textContent = ''; $('#goal').hidden = true; show('game'); closeOv();
 }
 function onlGuestState(st) {
@@ -177,6 +177,7 @@ function onlGuestState(st) {
   G.S = st.view; G.over = st.status === 'over'; G.req = !G.over && st.req && st.req.id !== ONL.answered ? st.req : null;
   if (!G.req) { M.sub = null; if ($('#sheet').classList.contains('insight')) closeOv(); }
   playFx(fresh); render(); onlBar();
+  if (M.opening) { M.opening = false; M.busy = true; const M0 = M; intro(() => { if (M !== M0) return; M.busy = false; render(); }); }   // the match's opening, as the host sees it
   if (G.over && !ONL.endShown) { ONL.endShown = true; ONL.rec = st.rec || null; drama(() => onlFinish()); }
 }
 function onlGuestAnswer(i) {

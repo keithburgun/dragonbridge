@@ -61,11 +61,21 @@ const dir = process.argv[2], fails = [], ok = (c, m) => { if (!c) fails.push(m);
   await p.evaluate(() => startMatch({mode: 'versus', wiz: ['derby', 'gelf'], level: 'easy', seed: 4, first: 0}));
   ok(await p.evaluate(() => { const f = document.querySelector('#dragon .dface').getBoundingClientRect(), br = document.querySelector('#bridge').getBoundingClientRect(); return f.right <= br.left + 1 && document.querySelector('#dragon').getAnimations({subtree: true}).length === 0; }), 'after a pounce the Dragon is back beside the bridge, not on it');
   ok(await p.evaluate(() => getComputedStyle(document.querySelector('.zone.threat')).boxShadow === 'none' && /rgba\(0, 0, 0, 0\)|transparent/.test(getComputedStyle(document.querySelector('.zone.threat')).backgroundColor) && getComputedStyle(document.querySelector('.zone.threat')).backgroundImage === 'none'), 'no red box on the Threatened tiles');
+  // ---- the opening of a match: things arrive in order, nothing can be played until it ends, and a tap skips it
+  await p.evaluate(() => startMatch({mode: 'versus', wiz: ['derby', 'gelf'], level: 'easy', seed: 4, first: 0}));
+  const vis = () => p.evaluate(() => ['#bridge .tok.opp', '#bridge .tok.me', '#dragon', '#hand .cardb', '#table .slot:nth-child(2) .cardb', '#table .slot:nth-child(3) .cardb'].map(s => getComputedStyle(document.querySelector(s)).opacity === '1' ? 1 : 0).join(''));
+  ok(await p.evaluate(() => M.busy && document.querySelector('#game').classList.contains('intro') && !document.querySelector('#hand [data-ci]')) && await vis() === '000000', 'the opening starts with an empty table: ' + await vis() + await p.evaluate(() => [M.busy, document.querySelector('#game').className, !!document.querySelector('#hand [data-ci]')].join()));
+  await p.waitForFunction(() => document.querySelector('#banner').classList.contains('on') && /MATCH START/.test(document.querySelector('#banner').textContent), null, {timeout: 5000});
+  ok(await vis() === '111000', 'Wizards, then the Dragon, then MATCH START: ' + await vis());
+  await p.waitForFunction(() => !document.querySelector('#game').classList.contains('intro'), null, {timeout: 8000});
+  ok(await vis() === '111111' && await p.evaluate(() => !M.busy && !!document.querySelector('#hand [data-ci]')), 'then the hand, Market and Hacks, and you can play');
+  await p.evaluate(() => startMatch({mode: 'versus', wiz: ['derby', 'gelf'], level: 'easy', seed: 4, first: 0})); await p.waitForTimeout(300); await p.mouse.click(640, 400); await p.waitForTimeout(600);
+  ok(await vis() === '111111' && await p.evaluate(() => !M.busy && !document.querySelector('#game').classList.contains('intro')), 'a tap skips the opening: ' + await vis() + await p.evaluate(() => [M.busy, document.querySelector('#game').className].join()));
   // ---- moves and bumps slide at Normal speed, also on a device set to reduce motion
   const p2 = await b.newPage({viewport: {width: 1280, height: 800}, reducedMotion: 'reduce'}); p2.on('pageerror', e => errs.push(e.message));
   await p2.goto('file://' + path.resolve(__dirname, '../dist/dragonbridge.html')); await p2.waitForTimeout(400);
   await p2.evaluate(() => {
-    P.opt.speed = 1; P.opt.oneTap = true; P.opt.sound = false; startMatch({mode: 'versus', wiz: ['derby', 'gelf'], level: 'easy', seed: 4, first: 0});
+    P.opt.speed = 1; P.opt.oneTap = true; P.opt.sound = false; startMatch({mode: 'versus', wiz: ['derby', 'gelf'], level: 'easy', seed: 4, first: 0}); if (introOff) introOff();
     const snap = clone(M.G.snap), hand = ['hop', 'gale', 'bait', 'soda'], all = snap.deck.concat(snap.hand[0]); for (const c of hand) all.splice(all.indexOf(c), 1); snap.hand[0] = hand; snap.deck = all; snap.pos = [9, 12];
     M.G = Game.resume(snap, [], []); M.fresh = true; resetStage(); render();
   });
