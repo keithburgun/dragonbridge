@@ -8,8 +8,9 @@
   --bg:#2a0710; --bg2:#3b0c18; --panel:#4a1220; --panel2:#5d1a2b; --line:#7c2c3f;
   --fg:#fff3df; --dim:#f1d2c4; --gold:#ffd86b; --gold2:#f0a93a; --teal:#35c6c0; --orange:#ff7a2f;
   --out:#120308; --good:#7be06a; --bad:#ff5a5a; --move:#3fbf7a; --bump:#4d8dff; --tp:#ff5fc0;
-  --disp:'Cormorant Garamond','Palatino Linotype',Palatino,Georgia,serif;
-  --body:'Fira Sans','Segoe UI',Roboto,Helvetica,Arial,sans-serif;
+  --disp:'EB Garamond','Adobe Garamond Pro',Garamond,'Palatino Linotype',Palatino,Georgia,serif;   /* names and titles, as on the Wizard cards */
+  --body:'Source Sans 3','Source Sans Pro','Segoe UI',Roboto,Helvetica,Arial,sans-serif;          /* card text */
+  --caps:'Crimson Pro','Minion Pro',Georgia,serif;                                                   /* the cards' type bands (ITEM, ACTION) */
   --card:clamp(84px,min(12cqw,21cqh),154px); --mini:clamp(38px,5.2cqw,66px); --tok:clamp(22px,4.1cqw,50px); --dw:calc(var(--tok)*2);
 }
 html,body{height:100%}
@@ -23,11 +24,14 @@ h1,h2,h3{font-family:var(--disp);font-style:italic;font-weight:700;margin:0;text
 #app{position:relative;height:100%;margin-inline:auto;container-type:size;container-name:app;contain:layout size style;overflow:hidden}
 body.mview{background:var(--out)}
 @media (min-aspect-ratio:3/5){body.mview #app{aspect-ratio:9/19.5;max-width:100%;box-shadow:0 0 0 1px var(--line),0 0 60px #000}}   /* a real phone screen is already this shape */
-.btn{background:var(--panel2);border:1px solid var(--line);border-radius:999px;padding:.55em 1.2em;font-weight:600}
-.btn:hover{border-color:var(--gold2)} .btn:focus-visible,.tbtn:focus-visible,.pick:focus-visible,.cardb:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
-.btn.pri{background:linear-gradient(#ffd86b,#f0a93a);color:#3b0c18;border-color:#fff0b8}
-.btn.sm{padding:.3em .8em;font-size:.86rem}
-.btn[aria-pressed="true"]{background:var(--gold);color:#3b0c18;border-color:#fff0b8}
+/* Buttons are the game's pixel-art button, nine-sliced at twice its size: the corners stay whole and the middle stretches. */
+.btn,.tbtn,.iconbtn{border:1px solid transparent;border-image:var(--btn-dark) 6 7 8 7 fill/12px 14px 16px 14px;image-rendering:pixelated;image-rendering:crisp-edges;image-rendering:pixelated;background:none;border-radius:0;font-weight:800;letter-spacing:.01em;text-shadow:0 2px 0 #26061299;min-height:34px}
+.btn:hover:not(:disabled),.tbtn:hover:not(:disabled),.iconbtn:hover:not(:disabled){filter:brightness(1.14)} .btn:active:not(:disabled),.tbtn:active:not(:disabled),.iconbtn:active:not(:disabled){filter:brightness(.9);transform:translateY(2px)}
+.btn:disabled,.tbtn:disabled{opacity:.45;cursor:default}
+.btn{padding:.42em 1.25em .62em}
+.btn:focus-visible,.tbtn:focus-visible,.pick:focus-visible,.cardb:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.btn.pri,.tbtn.pri,.btn[aria-pressed="true"]{border-image-source:var(--btn);color:#fff6dc;text-shadow:0 2px 0 #730505}
+.btn.sm{padding:.22em .95em .42em;font-size:.86rem;min-height:30px}
 .lbl{color:var(--dim);font-size:.85rem}
 /* title */
 #title{align-items:center;justify-content:center;gap:14px;text-align:center}
@@ -35,8 +39,7 @@ body.mview{background:var(--out)}
 #title h1 img{display:block;width:min(88cqw,500px);max-height:32cqh;object-fit:contain;filter:drop-shadow(0 6px 16px #0008)}
 .tmenu{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:min(100%,380px)} .tmenu .pri,.tmenu .upd,.tmenu .wide{grid-column:1/-1} .sheet .tmenu{grid-template-columns:1fr;width:min(100%,300px)}
 .tmute{position:absolute;top:max(10px,env(safe-area-inset-top,0px));right:12px;width:42px;height:42px;border-radius:50%;background:var(--panel);border:1px solid var(--line);font-size:1.15rem;line-height:1;display:grid;place-items:center} .tmute:hover{border-color:var(--gold2)}
-.tbtn{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:.7em;font-weight:600;font-size:1.05rem}
-.tbtn:hover{background:var(--panel2);border-color:var(--gold2)} .tbtn.pri{background:linear-gradient(#ffd86b,#f0a93a);color:#3b0c18;border-color:#fff0b8}
+.tbtn{padding:.6em .8em .8em;font-size:1.05rem}
 /* setup */
 .wrap{width:min(100%,900px);margin:0 auto;display:flex;flex-direction:column;gap:14px}
 .seg{display:inline-flex;flex-wrap:wrap;gap:6px}
@@ -53,7 +56,7 @@ body.mview{background:var(--out)}
 #game{padding-block:6px;gap:10px;overflow:hidden;flex-direction:row}
 #main{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:4px;overflow-x:hidden;overflow-y:auto}
 #logpane{display:none;flex:none;width:clamp(200px,20cqw,290px);flex-direction:column;gap:6px;background:#2a0710b3;border:1px solid var(--line);border-radius:12px;padding:8px 10px;min-height:0}
-#logpane h4{margin:0;font:800 .68rem/1 var(--body);letter-spacing:.1em;text-transform:uppercase;color:var(--dim)}
+#logpane h4{margin:0;font:700 .8rem/1 var(--caps);letter-spacing:.1em;text-transform:uppercase;color:var(--dim)}
 #loglive{flex:1 1 auto;overflow-y:auto;min-height:0}
 @container app (orientation:landscape) and (min-width:900px){#logpane{display:flex} #ticker{display:none} #mebar [data-a="log"]{display:none}}
 #goal{flex:none;text-align:center;background:var(--gold);color:#3b0c18;font-weight:800;border-radius:10px;padding:5px 10px;line-height:1.25}
@@ -84,7 +87,7 @@ body.mview{background:var(--out)}
 .oppinfo .cardb img{width:calc(var(--mini)*.8)} .oppinfo .cardb{margin-right:3px}
 .backs{display:flex} .backs img{width:calc(var(--mini)*.55);border-radius:4px;margin-left:-8px;box-shadow:0 1px 3px #0008} .backs img:first-child{margin-left:0}
 .iconbtn:disabled{opacity:.35;cursor:default}
-.iconbtn{margin-left:6px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:.35em .7em;font-weight:600;flex:none}
+.iconbtn{margin-left:6px;border-image-source:var(--btn-deep);padding:.2em .8em .4em;flex:none;min-height:30px}
 #bridgewrap{position:relative;flex:none;padding-inline:calc(var(--dw) + 6px);margin-block:2px}
 #bridge{position:relative;aspect-ratio:1890/426;background-size:100% 100%;border-radius:8px;box-shadow:0 6px 18px #000a}
 .zone{position:absolute;top:0;bottom:0;width:23.81%;pointer-events:none;display:flex;align-items:flex-end;justify-content:center;font:800 clamp(.5rem,1.3cqw,.8rem)/1 var(--body);letter-spacing:.12em;padding-bottom:2px;transition:left .9s}
@@ -116,7 +119,7 @@ body.mview{background:var(--out)}
 #dpower .cardb img{width:calc(var(--dw)*.74);box-shadow:0 0 0 2px var(--orange),0 2px 8px #000c}
 #table{flex:1 0 auto;display:flex;gap:10px;align-items:flex-start;align-content:flex-start;justify-content:center;flex-wrap:wrap;padding-block:2px}
 .slot{display:flex;flex-direction:column;gap:3px;align-items:center;background:#2a0710b3;border:1px solid var(--line);border-radius:10px;padding:5px 7px}
-.slot h4{margin:0;font:800 .68rem/1 var(--body);letter-spacing:.1em;text-transform:uppercase;color:var(--dim);white-space:nowrap}
+.slot h4{margin:0;font:700 .8rem/1 var(--caps);letter-spacing:.1em;text-transform:uppercase;color:var(--dim);white-space:nowrap}
 .slot .cards{display:flex;gap:4px;align-items:center;min-height:calc(var(--mini)*1.36)}
 .nest .cards .cardb{margin-left:calc(var(--mini)*-.45)} .nest .cards .cardb:first-child{margin-left:0}
 .meter{font-weight:800;font-size:.8rem;white-space:nowrap} .meter.hot{color:var(--bad)}
@@ -165,7 +168,7 @@ body.mview{background:var(--out)}
 .acctform p{margin:0}.acok{color:var(--good);font-weight:600}.acerr{color:var(--bad);font-weight:600}
 .qlink{background:none;border:0;padding:0;margin:0;font:inherit;color:inherit;cursor:pointer;text-decoration:underline dotted;text-underline-offset:2px}.qlink:hover{text-decoration-style:solid}
 .updbar{height:10px;border-radius:999px;background:var(--line);overflow:hidden;margin:6px 0}.updbar span{display:block;height:100%;background:var(--gold);transition:width .2s}
-.tbtn.upd{background:linear-gradient(#8ff07e,#3fbf7a);color:#06250f;border-color:#d6ffcc}.tbtn.upd:disabled{opacity:.8;cursor:default}
+.tbtn.upd{border-image-source:var(--btn-green);color:#fff;text-shadow:0 2px 0 #0a3e1e}.tbtn.upd:disabled{opacity:.8;cursor:default}
 #banner div{white-space:nowrap} #banner .l2{font-size:1.25em;color:#fff3df;margin-top:.15em;animation:pop .45s cubic-bezier(.3,1.6,.5,1)} @keyframes pop{from{transform:scale(.3);opacity:0}}
 #banner.big{top:40%;font-size:clamp(1.5rem,6.2cqw,3.4rem);background:radial-gradient(closest-side,#000d 55%,#0000);padding:1.4em 2.4em}
 #coach{position:fixed;left:50%;bottom:calc(var(--card)*1.36 + 90px);transform:translateX(-50%);z-index:45;background:#fff3df;color:#2a0710;border-radius:14px;padding:10px 14px;max-width:min(92cqw,520px);box-shadow:0 10px 30px #000c;border:3px solid var(--gold2)}
@@ -181,7 +184,7 @@ table.st{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums} 
 .man img{width:100%;border-radius:8px;display:block;margin-bottom:8px}
 @container app (max-width:640px){
   .iconbtn{margin-left:2px;padding:.3em .5em;font-size:.85rem} .bar{gap:5px}
-  body{font-size:14px} #table{gap:5px} .slot{padding:3px 4px} .slot h4{font-size:.58rem;letter-spacing:.04em}
+  body{font-size:14px} #table{gap:5px} .slot{padding:3px 4px} .slot h4{font-size:.66rem;letter-spacing:.04em}
   .bar .who span{display:none} #bridgewrap{padding-inline:0;padding-top:calc(var(--dw)*1.05)} #dragon{top:0;transform:none;width:auto} #dragon .dfly{flex-direction:row} #dragon.s1 .dfly{flex-direction:row-reverse} #dragon .dface{width:var(--dw)} #dpower .cardb img{width:calc(var(--dw)*.7)} #bridge{aspect-ratio:1890/620}
   #app > *{--card:22.5cqw;--mini:10.2cqw;--tok:6.2cqw;--dw:11cqw} #hand{gap:3px}
 }
@@ -219,7 +222,7 @@ body.pad label.padf{border-radius:8px;outline-offset:2px;box-shadow:0 0 0 5px #2
 #osk{position:absolute;inset:auto 0 0 0;z-index:95;display:flex;justify-content:center;padding:10px 10px max(12px,env(safe-area-inset-bottom,0px));background:linear-gradient(transparent,#000c 30%)}
 .oskbox{background:var(--bg2);border:1px solid var(--gold2);border-radius:14px;padding:10px;display:flex;flex-direction:column;gap:6px;box-shadow:0 -8px 30px #000c;max-width:100%}
 .oskval{min-height:1.9em;padding:.25em .6em;border-radius:8px;background:var(--panel);border:1px solid var(--line);font-weight:700;letter-spacing:.06em;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;direction:rtl;text-align:left}
-.oskrow{display:flex;gap:5px;justify-content:center}.oskrow .btn{min-width:clamp(24px,7.4cqw,44px);padding:.5em .3em}
+.oskrow{display:flex;gap:5px;justify-content:center}.oskrow .btn{min-width:clamp(24px,7.4cqw,44px);padding:.4em .3em .6em;border-image-source:var(--btn-deep)}
 </style>
 
 <div id="app">

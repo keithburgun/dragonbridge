@@ -43,7 +43,8 @@ Left out on purpose: Free-for-All, Co-op and Two-on-Two (Dragon Bridge is 2-play
 | `branding/java/` | The Android app's activity (passes controller input to the game) and its updater plugin (downloads the new APK and opens Android's installer) |
 | `docs/supabase_setup.sql` | The one-time database setup for account sync |
 | `PRIVACY.md` | The privacy policy |
-| `source/fonts/` | Fira Sans and Cormorant Garamond (SIL Open Font License), embedded in the page |
+| `source/fonts/` | Source Sans 3, EB Garamond and Crimson Pro (SIL Open Font License), embedded in the page. They follow the printed cards: Source Sans is the card text; EB Garamond and Crimson Pro stand in for Adobe Garamond and Minion |
+| `source/img/ui/` | The pixel-art button and its recolours (`source/tools/make_buttons.py`) |
 
 ## Releases (GitHub Actions → itch.io)
 

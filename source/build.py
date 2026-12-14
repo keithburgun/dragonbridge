@@ -20,10 +20,16 @@ imgs = {}
 for f in sorted(os.listdir(os.path.join(H, 'img'))):
     if f.endswith('.webp'): imgs[f[:-5]] = 'data:image/webp;base64,' + base64.b64encode(open(os.path.join(H, 'img', f), 'rb').read()).decode()
 pages = len([k for k in imgs if k.startswith('manual_')])
-# The two typefaces are embedded so the game looks the same offline and inside the apps (SIL Open Font License).
-FONTS = [('Fira Sans', 400, 'normal', 'fira-sans-latin-400-normal'), ('Fira Sans', 600, 'normal', 'fira-sans-latin-600-normal'),
-         ('Fira Sans', 800, 'normal', 'fira-sans-latin-800-normal'), ('Cormorant Garamond', 700, 'italic', 'cormorant-garamond-latin-700-italic')]
-fontcss = ''.join("@font-face{font-family:'%s';font-weight:%d;font-style:%s;font-display:swap;src:url(data:font/woff2;base64,%s) format('woff2')}\n"
+# The typefaces are embedded so the game looks the same offline and inside the apps (all SIL Open Font License).
+# They follow the printed game: its card text is Source Sans; its titles are Adobe Garamond Bold Italic and Minion Bold,
+# which can't be shipped in an app, so their closest open relatives stand in (EB Garamond, Crimson Pro).
+FONTS = [('Source Sans 3', 400, 'normal', 'source-sans-3-latin-400-normal'), ('Source Sans 3', 600, 'normal', 'source-sans-3-latin-600-normal'),
+         ('Source Sans 3', 800, 'normal', 'source-sans-3-latin-800-normal'), ('EB Garamond', 700, 'italic', 'eb-garamond-latin-700-italic'),
+         ('Crimson Pro', 700, 'normal', 'crimson-pro-latin-700-normal')]
+# the pixel-art button and its recolours (tools/make_buttons.py), as CSS variables for border-image
+uicss = ':root{' + ''.join('--%s:url(data:image/png;base64,%s);' % (f[:-4].replace('_', '-'), base64.b64encode(open(os.path.join(H, 'img', 'ui', f), 'rb').read()).decode())
+                           for f in sorted(os.listdir(os.path.join(H, 'img', 'ui'))) if f.startswith('btn')) + '}\n'
+fontcss = uicss + ''.join("@font-face{font-family:'%s';font-weight:%d;font-style:%s;font-display:swap;src:url(data:font/woff2;base64,%s) format('woff2')}\n"
                   % (fam, wt, st, base64.b64encode(open(os.path.join(H, 'fonts', f + '.woff2'), 'rb').read()).decode()) for fam, wt, st, f in FONTS)
 engine = rd('engine.js') + '\n' + rd('ai.js')
 ver = os.environ.get('DRAGONBRIDGE_VERSION') or datetime.datetime.now().strftime('%Y-%m-%d %H:%M')
