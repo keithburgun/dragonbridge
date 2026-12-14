@@ -19,4 +19,20 @@ for name, (l, f, s) in VARIANTS.items():
             if a: px[x, y] = m[(r, g, b)] + (255,)
     im.save(os.path.join(H, name + '.png'), optimize=True)
 src.save(os.path.join(H, 'btn.png'), optimize=True)
-print('wrote', ', '.join(['btn'] + list(VARIANTS)))
+# The flat panel (img/ui/panel.png, two colours: rim and fill), for boxes you pick from, such as the Wizard tiles.
+pan = Image.open(os.path.join(H, 'panel.png')).convert('RGBA')
+RIM, FILL = (202, 82, 18), (165, 138, 124)
+PANELS = {                                                                   # name: (rim, fill)
+    'pnl': ((140, 52, 74), (74, 18, 32)),                                    # at rest: the app's wine panel
+    'pnl_on': ((255, 190, 70), (108, 34, 44)),                               # the one you have chosen: a bright rim, a warmer fill
+    'pnl_row': ((124, 44, 63), (58, 13, 25)),                                # list rows (saved replays)
+}
+for name, (r_, f_) in PANELS.items():
+    m = {RIM: r_, FILL: f_}; im = pan.copy(); px = im.load()
+    for y in range(im.height):
+        for x in range(im.width):
+            r, g, b, a = px[x, y]
+            if a: px[x, y] = m[(r, g, b)] + (255,)
+    im.save(os.path.join(H, name + '.png'), optimize=True)
+
+print('wrote', ', '.join(['btn'] + list(VARIANTS) + list(PANELS)))

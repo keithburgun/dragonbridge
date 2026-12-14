@@ -8,9 +8,9 @@
   --bg:#2a0710; --bg2:#3b0c18; --panel:#4a1220; --panel2:#5d1a2b; --line:#7c2c3f;
   --fg:#fff3df; --dim:#f1d2c4; --gold:#ffd86b; --gold2:#f0a93a; --teal:#35c6c0; --orange:#ff7a2f;
   --out:#120308; --good:#7be06a; --bad:#ff5a5a; --move:#3fbf7a; --bump:#4d8dff; --tp:#ff5fc0;
-  --disp:'EB Garamond','Adobe Garamond Pro',Garamond,'Palatino Linotype',Palatino,Georgia,serif;   /* names and titles, as on the Wizard cards */
+  --disp:'Adobe Garamond Pro','EB Garamond',Garamond,'Palatino Linotype',Palatino,Georgia,serif;   /* names and titles, as on the Wizard cards */
   --body:'Source Sans 3','Source Sans Pro','Segoe UI',Roboto,Helvetica,Arial,sans-serif;          /* card text */
-  --caps:'Crimson Pro','Minion Pro',Georgia,serif;                                                   /* the cards' type bands (ITEM, ACTION) */
+  --caps:'Crimson Text','Minion Pro',Georgia,serif;                                                   /* the cards' type bands (ITEM, ACTION) */
   --card:clamp(84px,min(12cqw,21cqh),154px); --mini:clamp(38px,5.2cqw,66px); --tok:clamp(22px,4.1cqw,50px); --dw:calc(var(--tok)*2);
 }
 html,body{height:100%}
@@ -46,8 +46,10 @@ body.mview{background:var(--out)}
 .volrow input{width:min(46cqw,200px);accent-color:var(--gold)} .volrow.off{opacity:.45}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .picks{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
-.pick{display:flex;gap:10px;align-items:center;text-align:left;background:var(--panel);border:2px solid var(--line);border-radius:12px;padding:6px 8px;min-width:0}
-.pick[aria-pressed="true"]{border-color:var(--gold);background:var(--panel2)}
+/* Boxes you pick from are the flat pixel-art panel, nine-sliced like the buttons. */
+.pick{display:flex;gap:10px;align-items:center;text-align:left;background:none;border:1px solid transparent;border-image:var(--pnl) 6 fill/12px;image-rendering:pixelated;border-radius:0;padding:7px 9px;min-width:0}
+.pick:hover:not(:disabled){filter:brightness(1.14)}
+.pick[aria-pressed="true"]{border-image-source:var(--pnl-on)}
 .pick img{width:42px;height:42px;border-radius:50%;flex:none}
 .pick b{display:block;line-height:1.1} .pick span{font-size:.75rem;color:var(--dim)}
 .info{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
@@ -190,7 +192,7 @@ table.st{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums} 
 }
 @container app (max-height:560px){#app > *{--card:clamp(64px,19cqh,120px);--mini:clamp(30px,8.5cqh,56px)} #prompt{min-height:40px}}
 /* ---------- replays ---------- */
-.rprow{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+.rprow{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:9px 11px;border:1px solid transparent;border-image:var(--pnl-row) 6 fill/12px;image-rendering:pixelated}
 .rprow > img{width:44px;height:44px;border-radius:50%;flex:none}.rpinfo{flex:1 1 180px;min-width:0;display:flex;flex-direction:column;gap:2px}.rpinfo b{overflow-wrap:anywhere}
 .rpcode{font:12px/1.35 ui-monospace,Consolas,monospace;width:100%;min-height:96px;max-height:30cqh;border-radius:10px;border:1.5px solid var(--line);background:var(--panel);color:inherit;padding:8px;resize:vertical;word-break:break-all}
 .rpbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:center}.rpbar input[type=range]{width:min(40cqw,260px);accent-color:var(--gold)}
