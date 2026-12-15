@@ -75,8 +75,8 @@ body.mview{background:var(--out)}
 .bar .face img{width:100%;height:100%;border-radius:50%;display:block}
 .bar.opp .face{border-color:var(--orange)}
 .bar .who{min-width:0;line-height:1.15} .bar .who b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.gems{display:flex;gap:2px;align-items:center}
-.gems img{height:clamp(20px,3cqw,30px);width:auto}
+.gems{display:flex;gap:2px;align-items:center;flex:none}
+.gems img{height:clamp(20px,3cqw,30px);width:auto;flex:none}
 .wcount{display:flex;align-items:center;gap:2px;font-weight:800} .wcount img{height:clamp(16px,2.4cqw,24px);width:auto}
 .items{display:flex;gap:3px;margin-left:auto;align-items:center;min-width:0}
 .cardb{padding:0;border:0;background:none;border-radius:6px;line-height:0;position:relative;flex:none}
@@ -91,7 +91,8 @@ body.mview{background:var(--out)}
 .iconbtn:disabled{opacity:.35;cursor:default}
 .iconbtn{margin-left:6px;border-image-source:var(--btn-deep);padding:.2em .8em .4em;flex:none;min-height:30px}
 #bridgewrap{position:relative;flex:none;padding-inline:calc(var(--dw) + 6px);margin-block:2px}
-#bridge{position:relative;aspect-ratio:1890/426;background-size:100% 100%;border-radius:8px;box-shadow:0 6px 18px #000a}
+#bridge{position:relative;aspect-ratio:1890/426;flex:none;   /* the board's own shape, on every screen */
+  background-size:100% 100%;border-radius:8px;box-shadow:0 6px 18px #000a}
 .zone{position:absolute;top:0;bottom:0;width:23.81%;pointer-events:none;display:flex;align-items:flex-end;justify-content:center;font:800 clamp(.5rem,1.3cqw,.8rem)/1 var(--body);letter-spacing:.12em;padding-bottom:2px;transition:left .9s}
 .zone.threat{color:#fff;text-shadow:0 1px 3px #000,0 0 6px #000}
 .zone.exit{color:#eafff0;text-shadow:0 1px 3px #000,0 0 6px #000}
@@ -131,11 +132,12 @@ body.mview{background:var(--out)}
 #prompt .q.cpu{color:var(--dim);font-weight:600}
 #prompt .opts{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;max-height:30cqh;overflow:auto}
 #ticker{font-size:.84rem;color:var(--dim);min-height:1.3em;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#hand{flex:none;display:flex;gap:6px;justify-content:center;align-items:flex-end;min-height:calc(var(--card)*1.36)}
+#hand{flex:none;display:flex;justify-content:center;align-items:flex-end;min-height:calc(var(--card)*1.36)}
 #hand .cardb img{width:var(--card);border-radius:8px}
 #hand .cardb.can{transform:translateY(-6px);touch-action:none;cursor:grab} #hand .cardb.can img{outline:3px solid var(--gold);box-shadow:0 0 16px #ffd86bcc}
 #hand .cardb.drag{z-index:30;cursor:grabbing} #hand .cardb.drag.drop img{outline-color:var(--good);box-shadow:0 0 22px #7be06acc}
-#hand.many .cardb{margin-left:calc(var(--card)*-.28)} #hand.many .cardb:first-child{margin-left:0}
+/* cards sit 6px apart, and overlap just enough to fit however many there are (--n, set when the hand is drawn) */
+#hand .cardb + .cardb{margin-left:min(6px,calc((100% - 10px - var(--n,4)*var(--card))/max(1,var(--n,4) - 1)))}
 #peek{position:fixed;z-index:60;pointer-events:none;display:none} #peek img{width:min(300px,34cqh);border-radius:14px;box-shadow:0 0 0 3px var(--gold2),0 16px 44px #000e;display:block}
 #hand .cardb.no img{filter:brightness(.6)}
 /* overlays */
@@ -187,8 +189,12 @@ table.st{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums} 
 @container app (max-width:640px){
   .iconbtn{margin-left:2px;padding:.3em .5em;font-size:.85rem} .bar{gap:5px}
   body{font-size:14px} #table{gap:5px} .slot{padding:3px 4px} .slot h4{font-size:.66rem;letter-spacing:.04em}
-  .bar .who span{display:none} #bridgewrap{padding-inline:0;padding-top:calc(var(--dw)*1.05)} #dragon{top:0;transform:none;width:auto} #dragon .dfly{flex-direction:row} #dragon.s1 .dfly{flex-direction:row-reverse} #dragon .dface{width:var(--dw)} #dpower .cardb img{width:calc(var(--dw)*.7)} #bridge{aspect-ratio:1890/620}
-  #app > *{--card:22.5cqw;--mini:10.2cqw;--tok:6.2cqw;--dw:11cqw} #hand{gap:3px}
+  .bar .who span{display:none} #bridgewrap{padding-inline:0;padding-top:calc(var(--dw)*1.05)} #dragon{top:0;transform:none;width:auto} #dragon .dfly{flex-direction:row} #dragon.s1 .dfly{flex-direction:row-reverse} #dragon .dface{width:var(--dw)} #dpower .cardb img{width:calc(var(--dw)*.7)}
+  /* the bridge runs nearly edge to edge on a narrow screen; everything else keeps the side gutter */
+  #game{padding-inline:max(3px,env(safe-area-inset-left,0px)) max(3px,env(safe-area-inset-right,0px))} #main > :not(#bridgewrap):not(#hand){margin-inline:11px} #main > #hand{margin-inline:2px}
+  #app > *{--card:min(22.5cqw,13.5cqh);--mini:min(9.6cqw,6cqh);--tok:7.4cqw;--dw:min(11cqw,7.5cqh)}
+  #table{flex-wrap:nowrap;justify-content:center} .slot{min-width:0} .bar .items .cardb img{width:min(var(--mini),7.6cqw)}
+  #mebar .who{display:none} .items .cardb{flex:0 1 auto;min-width:8px}   /* (room for your Items beside Undo, Log and Menu: they overlap when there are many) */
 }
 @container app (max-height:560px){#app > *{--card:clamp(64px,19cqh,120px);--mini:clamp(30px,8.5cqh,56px)} #prompt{min-height:40px}}
 /* ---------- replays ---------- */
@@ -532,7 +538,7 @@ function render() {
     <div class="slot"><h4>Bridge Hacks</h4><div class="cards">${S.hacks.map(h => cardB('hack', h, opt(o => o.hack === h))).join('')}</div><div class="meter wcount"><img src="${im('icon_white')}" alt="">${S.supply} in supply</div></div>`;
   for (const e of document.querySelectorAll('#table [data-ci]')) e.classList.add('sel');
   // hand
-  $('#hand').classList.toggle('many', S.hand[HUMAN].length > 4);
+  $('#hand').classList.toggle('many', S.hand[HUMAN].length > 4); $('#hand').style.setProperty('--n', S.hand[HUMAN].length);
   const myKnown = knownOf(S, HUMAN);   // an eye marks cards the opponent has seen
   $('#hand').innerHTML = S.hand[HUMAN].map((c, j) => { const k = myKnown.indexOf(c), eye = k >= 0; if (eye) myKnown.splice(k, 1); return `<button class="cardb ${handPick[j] != null ? 'can' : q ? 'no' : ''}" data-a="hand" data-id="${c}" data-peek="${c}" ${handPick[j] != null ? `data-ci="${handPick[j]}"` : ''} aria-label="${esc(ACTIONS[c].n)}${eye ? ' (known to your opponent)' : ''}"><img src="${im(c)}" alt="">${eye ? EYE : ''}</button>`; }).join('');
   // prompt
