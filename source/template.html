@@ -606,7 +606,7 @@ function dragEnd(ev) {
 document.addEventListener('pointerup', dragEnd); document.addEventListener('pointercancel', dragEnd);
 function undo() {   // take back your last choice this turn (only offered while nothing hidden has been revealed since)
   const G = M.G; if (M.busy || G.over || !M.hist || !M.hist.length || !G.req || G.req.p !== HUMAN) return;
-  const h = M.hist.pop(), G2 = Game.resume(G.snap, G.decs.slice(0, h.n), G.S.log.slice(0, G.logAt));
+  const h = M.hist.pop(), G2 = Game.resume(G.snap, G.decs.slice(0, h.n), G.S.log.slice(0, G.logAt), G.bel0);   // (the CPU's card count carries over an Undo)
   if (!G2.req || G2.req.p !== HUMAN || G2.S.rev !== h.rev) { M.hist = []; return; }   // should not happen: replays are exact
   if (M.rec) M.rec.decs.length = Math.max(0, M.rec.decs.length - (G.decs.length - h.n));
   M.G = G2; M.sub = null; M.gemNew = []; M.gemPrev = null; $('#ticker').textContent = 'Undone.'; $('#coach').hidden = true; saveMatch(); render();

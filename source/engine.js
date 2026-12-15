@@ -555,17 +555,89 @@ function newState(o = {}) {
 }
 
 /* ---------- running a game ---------- */
+/* ---------- card counting ----------
+   What one player (v) can work out about the cards hidden in the other's hand, from what both players can see: every
+   card is in the deck, a hand, the Nest, in play or the Dragon Power, so the cards v cannot see (U) are known exactly;
+   only how they are split between the deck and the other hand is not. A Belief keeps every possible hidden hand with
+   its probability and updates it as cards are drawn, played, revealed and reshuffled. It never reads which cards the
+   other player holds: sync() looks only at how many cards moved between hand and deck unseen, and at the cards that
+   moved in the open. (It ignores the order of the deck and why a player chose one card over another.) */
+const CARD_IDS = Object.keys(ACTIONS), CARD_IX = {}; CARD_IDS.forEach((c, i) => CARD_IX[c] = i);
+const cardCounts = a => { const n = new Array(CARD_IDS.length).fill(0); for (const c of a) n[CARD_IX[c]]++; return n; };
+class Belief {
+  constructor(S, v) { this.v = v; if (S) this.reset(S); }
+  hidden(S) { const o = 1 - this.v, h = S.hand[o].slice(); for (const c of S.known[o]) { const i = h.indexOf(c); if (i >= 0) h.splice(i, 1); } return h; }
+  reset(S) {   // no history: every way of dealing the hidden cards from the unseen ones is as likely as chance makes it
+    const h = cardCounts(this.hidden(S)), d = cardCounts(S.deck); this.ph = h; this.pd = d; this.U = h.map((x, i) => x + d[i]); this.n = 0; this.W = new Map([['', 1]]);
+    this.W = new Map([[String.fromCharCode(...h.map(() => 48)), 1]]); const k = h.reduce((a, b) => a + b, 0); for (let i = 0; i < k; i++) this.draw();
+  }
+  copy() { const b = new Belief(null, this.v); b.ph = this.ph.slice(); b.pd = this.pd.slice(); b.U = this.U.slice(); b.n = this.n; b.W = new Map(this.W); return b; }
+  each(f) {   // rebuild the worlds: f(counts, weight, put) calls put(counts, weight) for each world that follows
+    const W = new Map(), put = (h, w) => { if (w > 0) { const k = String.fromCharCode(...h.map(x => 48 + x)); W.set(k, (W.get(k) || 0) + w); } };
+    for (const [k, w] of this.W) { const h = new Array(k.length); for (let i = 0; i < k.length; i++) h[i] = k.charCodeAt(i) - 48; f(h, w, put); }
+    let t = 0; for (const w of W.values()) t += w;
+    if (!(t > 0)) return false;
+    for (const [k, w] of W) { if (w < t * 1e-9) W.delete(k); else W.set(k, w / t); }
+    this.W = W; return true;
+  }
+  draw() { const U = this.U, dn = U.reduce((a, b) => a + b, 0) - this.n; this.n++; return this.each((h, w, put) => { for (let c = 0; c < h.length; c++) { const d = U[c] - h[c]; if (d > 0) { h[c]++; put(h, w * d / dn); h[c]--; } } }); }
+  back() { const n = this.n; this.n--; return this.each((h, w, put) => { for (let c = 0; c < h.length; c++) if (h[c] > 0) { const x = h[c]; h[c]--; put(h, w * x / n); h[c]++; } }); }   // an unseen card from hand to deck
+  shown(c) { const ok = this.each((h, w, put) => { if (h[c] > 0) { h[c]--; put(h, w); } }); this.U[c]--; this.n--; return ok; }                         // a hidden card leaves the hand in the open
+  given(c) { this.U[c]++; this.n++; return this.each((h, w, put) => { h[c]++; put(h, w); }); }                                                           // a card v can name joins the hidden ones
+  turned(c) { const U = this.U, dn = U.reduce((a, b) => a + b, 0) - this.n, ok = this.each((h, w, put) => { const d = U[c] - h[c]; if (d > 0) put(h, w * d / dn); }); U[c]--; return ok; }   // a card leaves the deck in the open
+  sync(S) {
+    const h = cardCounts(this.hidden(S)), d = cardCounts(S.deck), N = h.length; let ok = true, nBack = 0, nDraw = 0; const pubH = [], pubD = [];
+    for (let c = 0; c < N; c++) {
+      let a = h[c] - this.ph[c], b = d[c] - this.pd[c];
+      if (a > 0 && b < 0) { const t = Math.min(a, -b); nDraw += t; a -= t; b += t; } else if (a < 0 && b > 0) { const t = Math.min(-a, b); nBack += t; a += t; b -= t; }
+      pubH.push(a); pubD.push(b);
+    }
+    for (let c = 0; c < N && ok; c++) for (let i = pubH[c]; i < 0 && ok; i++) ok = this.shown(c);
+    for (let i = 0; i < nBack && ok; i++) ok = this.back();
+    for (let c = 0; c < N && ok; c++) { for (let i = 0; i < pubD[c]; i++) this.U[c]++; for (let i = 0; i < pubH[c] && ok; i++) ok = this.given(c); }
+    for (let c = 0; c < N && ok; c++) for (let i = pubD[c]; i < 0 && ok; i++) ok = this.turned(c);
+    for (let i = 0; i < nDraw && ok; i++) ok = this.draw();
+    if (!ok) this.reset(S); else { this.ph = h; this.pd = d; }
+  }
+  /* A hidden hand drawn from the belief that fits `pool` (card counts) and has n cards; null if none does. */
+  sample(pool, n, rnd01, must) {   // must: a kind of card (index) the hand has to hold
+    if (n !== this.n) return null; let t = 0; const fit = [];
+    for (const [k, w] of this.W) { let ok = must == null || k.charCodeAt(must) > 48; for (let i = 0; ok && i < k.length; i++) if (k.charCodeAt(i) - 48 > pool[i]) ok = false; if (ok) { fit.push(k, w); t += w; } }
+    if (!(t > 0)) return null; let x = rnd01() * t;
+    for (let i = 0; i < fit.length; i += 2) { x -= fit[i + 1]; if (x <= 0 || i === fit.length - 2) { const out = []; for (let c = 0; c < fit[i].length; c++) for (let j = fit[i].charCodeAt(c) - 48; j > 0; j--) out.push(CARD_IDS[c]); return out; } }
+    return null;
+  }
+  /* The average, over every hidden hand that fits `pool` and has n cards, of the lowest vals[c] among the kinds of card
+     in that hand or already known (k: counts): what to expect when the other player picks their best card and vals[c]
+     is how things turn out if they play a c. Kinds with no value (Infinity) are passed over. null if no hand fits. */
+  expect(pool, n, k, vals) {
+    if (n !== this.n) return null; let t = 0, sum = 0, base = Infinity, top = -Infinity;
+    for (let c = 0; c < vals.length; c++) { if (k[c] > 0 && vals[c] < base) base = vals[c]; if (vals[c] !== Infinity && vals[c] > top) top = vals[c]; }
+    for (const [key, w] of this.W) {
+      let ok = true, m = base;
+      for (let i = 0; i < key.length; i++) { const x = key.charCodeAt(i) - 48; if (x > pool[i]) { ok = false; break; } if (x > 0 && vals[i] < m) m = vals[i]; }
+      if (ok) { t += w; sum += w * (m === Infinity ? top : m); }
+    }
+    return t > 0 && top > -Infinity ? sum / t : null;
+  }
+}
 class Game {
-  constructor(S) { this.S = S; this.gen = play(S); this.req = null; this.snap = null; this.decs = []; this.step(); }
+  constructor(S, bel) { this.S = S; this.gen = play(S); this.req = null; this.snap = null; this.decs = []; this.bel = bel ? bel.map(b => b.copy()) : null; this.bel0 = null; this.step(); }
   step(v) {
     let r = this.gen.next(v);
-    while (!r.done && r.value.kind === 'turn') { this.snap = snapshot(this.S); this.logAt = this.S.log ? this.S.log.length : 0; this.decs = []; r = this.gen.next(); }
+    while (!r.done && r.value.kind === 'turn') {
+      this.snap = snapshot(this.S); this.logAt = this.S.log ? this.S.log.length : 0; this.decs = [];
+      if (this.bel) { for (const b of this.bel) b.sync(this.S); this.bel0 = this.bel.map(b => b.copy()); }
+      r = this.gen.next();
+    }
     this.req = r.done ? null : r.value;
+    if (this.bel && !r.done) for (const b of this.bel) b.sync(this.S);
   }
+  track() { if (!this.bel) this.bel = [new Belief(this.S, 0), new Belief(this.S, 1)]; return this.bel; }   // start counting cards (from here on)
   answer(i) { this.decs.push(i); this.step(i); }
   get over() { return this.S.winner != null; }
-  static resume(snap, decs, logArr) {   // rebuild a game from a turn-start snapshot plus the choices made since
-    const S = clone(snap); S.log = logArr || []; const G = new Game(S);
+  static resume(snap, decs, logArr, bel0) {   // rebuild a game from a turn-start snapshot plus the choices made since (bel0: the card counts as they stood at that snapshot)
+    const S = clone(snap); S.log = logArr || []; const G = new Game(S, bel0);
     for (const d of decs || []) { if (!G.req) break; G.answer(d); }
     return G;
   }
@@ -580,7 +652,7 @@ function simulate(snap, decs, policy, turns, det, rec) {
     if (r.done) break;
     const q = r.value;
     if (q.kind === 'turn') { if (++n > turns) break; r = g.next(); continue; }
-    if (det && !q.noDet && (det.pts[i] != null || i === decs.length)) { if (det.pts[i] == null) det.pts[i] = Math.floor(Math.random() * 2 ** 31); determinize(S, det.me, det.pts[i]); }
+    if (det && !q.noDet && (det.pts[i] != null || i === decs.length)) { if (det.pts[i] == null) det.pts[i] = Math.floor(Math.random() * 2 ** 31); determinize(S, det.me, det.pts[i], det.bel); }
     let a;
     if (i < decs.length) a = decs[i] < q.opts.length ? decs[i] : 0;
     else { a = policy(q, S); if (rec) rec.push(a); }
@@ -588,11 +660,16 @@ function simulate(snap, decs, policy, turns, det, rec) {
   }
   return S;
 }
-function determinize(S, me, seed) {   // cards `me` has seen in the other hand stay there; the rest are reshuffled with the deck
-  const o = 1 - me, R = {seed}; trimKnown(S);
+function determinize(S, me, seed, bel, must) {   // must: a card the other hand is to hold (if it could)   // cards `me` has seen in the other hand stay there; the rest are reshuffled with the deck
+  const o = 1 - me, R = {seed}; trimKnown(S);   // bel: me's card count (a Belief); the hidden hand is then drawn from it instead of evenly
   const seen = S.known[o].slice(), rest = S.hand[o].slice(); for (const c of seen) rest.splice(rest.indexOf(c), 1);
   const pool = S.deck.concat(rest).sort(), n = rest.length;
-  shuffle(R, pool); S.hand[o] = seen.concat(pool.slice(0, n)); S.deck = pool.slice(n); S.seed = R.seed;
+  if (must != null && (seen.includes(must) || !pool.includes(must) || !n)) must = null;
+  let pick = bel && n ? bel.sample(cardCounts(pool), n, () => rnd(R), must != null ? CARD_IX[must] : null) : null;
+  if (!pick && must != null) { const rest2 = pool.slice(); rest2.splice(rest2.indexOf(must), 1); shuffle(R, rest2); pick = [must].concat(rest2.slice(0, n - 1)); }
+  if (pick) { for (const c of pick) pool.splice(pool.indexOf(c), 1); shuffle(R, pool); S.hand[o] = seen.concat(pick); S.deck = pool; }
+  else { shuffle(R, pool); S.hand[o] = seen.concat(pool.slice(0, n)); S.deck = pool.slice(n); }
+  S.seed = R.seed;
 }
 function checkState(S) {   // every card, gem and item is somewhere exactly once
   const cards = S.deck.concat(S.nest, S.hand[0], S.hand[1], S.inPlay, S.power ? [S.power] : []).sort().join();

@@ -6,12 +6,14 @@
    options so that no card goes unexamined) and score where each one leaves them. Hard and Expert then take the most promising of those and work through the opponent's replies to
    each, for several guesses at the opponent's hand, and pick the line whose worst case is best.
    Easy plays out a handful of random lines and sometimes just picks at random.
-   Normal and Hard judge a position with hand-set weights (evalS); Expert uses one fitted to the CPU's own games (evalNet). */
+   Normal and Hard judge a position with hand-set weights (evalS); Expert uses one fitted to the CPU's own games (evalNet).
+   Expert also counts cards (engine.js: Belief) and, instead of guessing a few hands for the other player, works out their
+   best reply with each kind of card and averages over every hand they could hold (replyTable). It never looks at a hand. */
 const LEVELS = {
   easy:   {sample: 10, blunder: 0.3, noise: 14},
   normal: {own: 250,  top: 0,  dets: 0, opp: 0,   blunder: 0.05, noise: 5},
   hard:   {own: 900,  top: 5,  dets: 2, opp: 220, blunder: 0,    noise: 0},
-  expert: {own: 2000, top: 8,  dets: 3, opp: 500, blunder: 0,    noise: 0, net: true},
+  expert: {own: 2000, top: 8,  dets: 3, opp: 500, blunder: 0,    noise: 0, net: true, count: true, table: true},
 };
 // Experiments: AIX='{"base":"hard","w":{"tile":3}}' defines a level "x" (tests/arena.js x v2:hard 100).
 if (typeof process !== 'undefined' && process.env && process.env.AIX) { const j = JSON.parse(process.env.AIX); LEVELS.x = Object.assign({}, LEVELS[j.base || 'hard'], j); }
@@ -139,11 +141,16 @@ function searchTurn(snap, decs, me, det, turns, ctx, sigs, tr = [0, 0]) {
     const waste = r.S.winner === me && r.S.reason === 'escape' ? tr[r.S.dragon === 0 ? 1 : 0] : Math.min(tr[0], tr[1]), leaf = {v: EV(r.S, me) - WASTE * waste, waste, decs, sigs, S: r.S}; if (ctx.leaves) ctx.leaves.push(leaf); return leaf;
   }
   const q = r.req, mine = q.p === me, n = q.opts.length, s2 = sigs.concat(sigOf(q));
-  let best = null;
+  let best = null, none = null;
+  if (ctx.only && !mine && q.kind === 'card' && q.main) {   // the other player's Action Phase, held to one kind of card
+    let any = false; ctx.n = Math.max(ctx.n, 1);
+    for (let i = 0; i < n; i++) if (q.opts[i].card === ctx.only) { any = true; ctx.n--; const c = searchTurn(snap, decs.concat(i), me, det, turns, ctx, s2, tr); if (!best || c.v < best.v) best = c; break; }
+    return any ? best : {v: Infinity, none: true};
+  }
   const walk = mine && q.kind === 'tile' && q.who === me;   // me choosing where I go myself
   const tryOpt = i => {
     ctx.n--; let t2 = tr; if (walk) { const d = q.opts[i].tile - r.S.pos[me]; if (d) t2 = d > 0 ? [tr[0] + d, tr[1]] : [tr[0], tr[1] - d]; }
-    const c = searchTurn(snap, decs.concat(i), me, det, turns, ctx, s2, t2); if (!best || (mine ? c.v > best.v : c.v < best.v)) best = c;
+    const c = searchTurn(snap, decs.concat(i), me, det, turns, ctx, s2, t2); if (c.none) { none = c; return; } if (!best || (mine ? c.v > best.v : c.v < best.v)) best = c;
   };
   const won = () => best && (mine ? best.v >= 9e5 && !best.waste : best.v <= -9e5);   // a win is enough: stop looking (but not at a win that wanders)
   if (ctx.n <= 0) tryOpt(Math.floor(Math.random() * n));   // out of budget: play on along one line
@@ -152,7 +159,26 @@ function searchTurn(snap, decs, me, det, turns, ctx, sigs, tr = [0, 0]) {
     for (let i = 0; i < n && !won(); i++) { const share = Math.max(1, Math.floor(left / (n - i))); ctx.n = share; tryOpt(i); left -= share - ctx.n; }
     ctx.n = left;
   }
-  return best;
+  return best || none;
+}
+/* What to expect from the other player's reply to the line lf, without guessing their hand: for each kind of card they
+   might hold, search their turn as if they played that one; then average, over every hand they could have (by the card
+   count if there is one, by an even deal if not), the result of their best card in that hand. null: use guesses instead. */
+function replyTable(G, lf, me, det, L, seeds) {
+  const at = lf.decs.length, d0 = {me, pts: Object.assign({}, det.pts), bel: det.bel}; d0.pts[at] = seeds[0];
+  const r = probe(G.snap, lf.decs, 2, d0); if (!r.req || r.S.winner != null) return null;
+  const S = r.S, o = 1 - me; trimKnown(S);
+  const hid = S.hand[o].slice(); for (const c of S.known[o]) hid.splice(hid.indexOf(c), 1);
+  if (!hid.length && !S.known[o].length) return null;
+  const pool = cardCounts(S.deck.concat(hid)), k = cardCounts(S.known[o]), types = []; for (let c = 0; c < pool.length; c++) if (pool[c] + k[c] > 0) types.push(c);
+  const vals = new Array(pool.length).fill(Infinity), each = Math.max(40, Math.floor(L.opp * L.dets / types.length));
+  for (const c of types) {
+    const d2 = {me, pts: Object.assign({}, det.pts), bel: det.bel, must: CARD_IDS[c], mustAt: at}; d2.pts[at] = seeds[c];
+    const x = searchTurn(G.snap, lf.decs, me, d2, 2, {n: each, only: CARD_IDS[c]}, []); if (!x.none) vals[c] = x.v;
+  }
+  let e = det.bel ? det.bel.expect(pool, hid.length, k, vals) : null;
+  if (e == null) e = new Belief(S, me).expect(pool, hid.length, k, vals);
+  return e;
 }
 function sampleChoose(G, L) {   // Easy
   const q = G.req, me = q.p, n = q.opts.length, per = Math.max(2, Math.ceil(L.sample / n));
@@ -184,7 +210,7 @@ function aiChoose(G, level) {
     let okp = true; for (let k = pl.at; k < at; k++) if (!pl.steps[k] || pl.steps[k].i !== G.decs[k]) { okp = false; break; }
     if (okp && pl.steps[at].i < n) return pl.steps[at].i;
   }
-  const mine = G.S.cur === me, det = {me, pts: {}};
+  const mine = G.S.cur === me, det = {me, pts: {}, bel: L.count && G.track ? G.track()[me] : null};   // (bel: what it has worked out about the hidden hand by counting cards)
   if (!q.noDet) det.pts[at] = Math.floor(Math.random() * 2 ** 31);
   const ctx = {n: L.own, leaves: []};
   const gone = mine && !G.S.away[me] && !G.snap.away[me] ? G.S.pos[me] - G.snap.pos[me] : 0;   // how far it has already gone this turn
@@ -199,14 +225,15 @@ function aiChoose(G, level) {
     const seen = new Set(), cand = [];
     for (const lf of ctx.leaves.slice().sort((a, b) => b.v - a.v)) { const k = stateKey(lf.S); if (seen.has(k)) continue; seen.add(k); cand.push(lf); if (cand.length >= L.top * 3) break; }
     let done = 0, top = null;
-    const seeds = Array.from({length: L.dets}, () => Math.floor(Math.random() * 2 ** 31));   // the same guesses at the hidden cards for every candidate
+    const seeds = Array.from({length: Math.max(L.dets, CARD_IDS.length)}, () => Math.floor(Math.random() * 2 ** 31));   // the same guesses at the hidden cards for every candidate
     for (const lf of cand) {
       if (done >= L.top && !(top.v2 < -1e5 && done < L.top * 3)) break;
       done++;
-      if (lf.S.winner != null) { lf.v2 = lf.v; } else {
+      const tv = lf.S.winner == null && L.table && mine ? replyTable(G, lf, me, det, L, seeds) : null;
+      if (lf.S.winner != null) { lf.v2 = lf.v; } else if (tv != null) { const mix = L.mix != null ? L.mix : 0.85; lf.v2 = mix * tv + (1 - mix) * Math.max(-1e4, Math.min(1e4, lf.v)); } else {
         let sum = 0;
         for (let d = 0; d < L.dets; d++) {
-          const det2 = {me, pts: Object.assign({}, det.pts)}; det2.pts[lf.decs.length] = seeds[d];
+          const det2 = {me, pts: Object.assign({}, det.pts), bel: det.bel}; det2.pts[lf.decs.length] = seeds[d];
           sum += searchTurn(G.snap, lf.decs, me, det2, 2, {n: L.opp}, []).v;
         }
         const mix = L.mix != null ? L.mix : 0.85; lf.v2 = mix * sum / L.dets + (1 - mix) * Math.max(-1e4, Math.min(1e4, lf.v));
@@ -227,7 +254,7 @@ function probe(snap, decs, turns, det) {   // replay decs; stop at the next choi
     if (r.done) return {S, req: null};
     const q = r.value;
     if (q.kind === 'turn') { if (++n > turns) return {S, req: null}; r = g.next(); continue; }
-    if (det && det.pts[i] != null && !q.noDet) determinize(S, det.me, det.pts[i]);
+    if (det && det.pts[i] != null && !q.noDet) determinize(S, det.me, det.pts[i], det.bel, i === det.mustAt ? det.must : null);
     if (i >= decs.length) return {S, req: q, turnNo: n};
     r = g.next(decs[i++]);
   }

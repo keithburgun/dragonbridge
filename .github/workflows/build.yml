@@ -39,6 +39,7 @@ jobs:
           node source/tests/ed2.js
           node source/tests/puzzle_draws.js
           node source/tests/ai_sense.js
+          node source/tests/count_check.js 40 normal
       - uses: actions/upload-artifact@v4
         with:
           name: web
