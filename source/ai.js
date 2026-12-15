@@ -5,12 +5,13 @@
    Normal and up look at every way to play out the rest of the turn (up to a budget, shared evenly between the
    options so that no card goes unexamined) and score where each one leaves them. Hard and Expert then take the most promising of those and work through the opponent's replies to
    each, for several guesses at the opponent's hand, and pick the line whose worst case is best.
-   Easy plays out a handful of random lines and sometimes just picks at random. */
+   Easy plays out a handful of random lines and sometimes just picks at random.
+   Normal and Hard judge a position with hand-set weights (evalS); Expert uses one fitted to the CPU's own games (evalNet). */
 const LEVELS = {
   easy:   {sample: 10, blunder: 0.3, noise: 14},
   normal: {own: 250,  top: 0,  dets: 0, opp: 0,   blunder: 0.05, noise: 5},
   hard:   {own: 900,  top: 5,  dets: 2, opp: 220, blunder: 0,    noise: 0},
-  expert: {own: 2000, top: 8,  dets: 3, opp: 500, blunder: 0,    noise: 0},
+  expert: {own: 2000, top: 8,  dets: 3, opp: 500, blunder: 0,    noise: 0, net: true},
 };
 // Experiments: AIX='{"base":"hard","w":{"tile":3}}' defines a level "x" (tests/arena.js x v2:hard 100).
 if (typeof process !== 'undefined' && process.env && process.env.AIX) { const j = JSON.parse(process.env.AIX); LEVELS.x = Object.assign({}, LEVELS[j.base || 'hard'], j); }
@@ -74,6 +75,52 @@ function evalS(S, me) {
   else if (trapped(S, m)) v += m === me ? -4e5 : 4e5;
   return v;
 }
+/* ---------- the Expert's learned evaluation ----------
+   A logistic model of "the player about to move goes on to win", fitted to positions from the CPU's own games
+   (tests/gen_data.js, tests/fit_eval.py). Its inputs are the things below, for the mover (m) and the other player (o):
+   where each stands (softened by how soon the Dragon may change ends), Gems, White Gems, the cards in hand, Items, and so on. */
+const FE = (() => {
+  const names = [], at = {}, add = (k, n = 1) => { at[k] = names.length; for (let i = 0; i < n; i++) names.push(n > 1 ? k + i : k); };
+  const cards = Object.keys(ACTIONS), items = Object.keys(ITEMS), wizs = Object.keys(WIZ), ci = {}, ii = {}, wi = {};
+  cards.forEach((c, i) => ci[c] = i); items.forEach((c, i) => ii[c] = i); wizs.forEach((c, i) => wi[c] = i);
+  for (const r of ['m', 'o']) {
+    add(r + 'away'); add(r + 'pos', 21); add(r + 'posmv', 21); add(r + 'ready', 4); add(r + 'own'); add(r + 'white', 5); add(r + 'hand'); add(r + 'card', cards.length);
+    add(r + 'item', items.length); add(r + 'wiz', wizs.length); add(r + 'esc'); add(r + 'trap'); add(r + 'gelf'); add(r + 'hackd'); add(r + 'reach', 8); add(r + 'known');
+  }
+  add('gap', 12); add('nest'); add('power', cards.length + 1); add('bias');
+  return {names, at, ci, ii, wi, n: names.length, nc: cards.length};
+})();
+function evalFeat(S, I, V) {   // fills I (indices) and V (values); returns how many
+  let k = 0; const put = (i, v) => { I[k] = i; V[k++] = v; }, A = FE.at, m = S.cur, pf = flightSoon(S);
+  for (let r = 0; r < 2; r++) {
+    const p = r ? 1 - m : m, R = r ? 'o' : 'm';
+    if (S.away[p]) put(A[R + 'away'], 1);
+    else {
+      const d = dragDist(S, p), b = A[R + (S.hand[p].some(c => ACTIONS[c].move) ? 'posmv' : 'pos')];
+      put(b + d, 1 - pf); put(b + LAST - d, pf);
+      if (canEscapeNow(S, p)) put(A[R + 'esc'], 1);
+      if (d <= 6) put(A[R + 'reach'] + Math.max(0, Math.min(7, selfReach(S, p) - (5 - d) + 2)), 1);   // how far past the Threatened tiles they could get
+      if (trapped(S, p)) put(A[R + 'trap'], 1);
+    }
+    put(A[R + 'ready'] + Math.min(3, S.ready[p]), 1); put(A[R + 'own'], S.gems[p] + S.aside[p]); put(A[R + 'white'] + Math.min(4, S.white[p]), 1); put(A[R + 'hand'], S.hand[p].length);
+    for (const c of S.hand[p]) put(A[R + 'card'] + FE.ci[c], 1);
+    for (const c of S.items[p]) put(A[R + 'item'] + FE.ii[c], 1);
+    put(A[R + 'wiz'] + FE.wi[S.wiz[p]], 1); if (S.gelf[p]) put(A[R + 'gelf'], 1); if (S.hackDown[p].length) put(A[R + 'hackd'], S.hackDown[p].length);
+    if (S.known[1 - p] && S.known[1 - p].length) put(A[R + 'known'], S.known[1 - p].length);
+  }
+  put(A.gap + Math.max(0, Math.min(11, flightNeed(S) - wings(S))), 1); put(A.nest, S.nest.length); put(A.power + (S.power ? FE.ci[S.power] : FE.nc), 1); put(A.bias, 1);
+  return k;
+}
+let NETW = [0.0, -1.4703, -1.5484, -1.3629, -0.6023, -0.9488, -0.3574, -0.4272, -0.6333, -0.4368, -0.3433, -0.1361, -0.0363, 0.3557, 0.4521, 0.7395, 0.8557, 1.2435, 1.2944, 1.7236, 1.0894, 1.538, -2.1732, -1.3868, -1.5066, -1.2366, -1.063, -0.6737, -0.5277, -0.606, -0.3707, -0.3717, -0.1494, -0.0014, 0.3167, 0.5192, 0.8031, 1.1885, 1.4309, 1.3811, 1.5861, 0.8335, 1.0074, -0.4089, -0.0403, 0.1788, 0.2586, -0.0789, -0.2371, -0.1589, -0.0261, 0.1118, 0.2986, 0.042, 0.084, 0.0388, 0.0734, 0.0343, -0.1074, -0.0975, 0.0464, 0.1096, -0.008, -0.1539, -0.1076, 0.0628, -0.0811, 0.0108, 0.1374, 0.3045, 0.1681, 0.007, 0.3327, 0.2246, 0.0739, 0.1815, 0.096, 0.2084, 0.2853, 0.0072, -0.0901, -0.1907, -0.2913, 0.0917, -0.2738, -0.1992, 0.1693, -0.453, 0.0042, 0.0918, 0.3204, -0.2948, 0.8112, 0.0, 3.5852, -1.4553, 0.3174, 0.0, -0.9634, -0.4918, -0.7051, -0.5779, -0.3051, -0.2977, -0.2191, -0.2069, 0.0231, 0.0, 0.007, 0.1663, 0.4869, 0.4666, 0.8939, 1.3968, 1.0256, 0.9752, 0.7194, 0.38, 0.2311, 0.1013, -0.1581, -0.2202, -0.5398, -0.7133, -0.896, -0.8914, -1.0977, -0.6131, -0.9821, 0.1295, 0.3606, 1.2596, 0.9441, 1.5676, 1.4133, 1.1901, 0.7865, 0.5045, 0.4311, 0.2987, 0.1314, -0.0997, -0.2745, -0.5215, -0.762, -1.0897, -1.351, -2.1004, -1.7977, -1.7708, 0.3756, 0.0567, -0.1744, -0.2697, 0.044, 0.216, 0.1316, 0.0188, -0.0954, -0.2827, 0.0274, -0.066, -0.0564, -0.0663, -0.0276, 0.1245, 0.1232, -0.0519, -0.1264, 0.0311, 0.1816, 0.1212, -0.087, 0.0804, -0.0153, -0.1375, -0.2836, -0.176, 0.0209, -0.3147, -0.2171, -0.0675, -0.1555, -0.0797, -0.2265, -0.292, -0.0046, 0.0925, 0.1759, 0.2946, -0.0824, 0.2405, 0.1919, -0.1675, 0.4188, 0.0118, -0.1136, -0.2783, 0.2996, -0.7991, 0.0, -0.3901, 0.7645, -0.3198, 0.0, 0.6045, 0.16, 0.445, 0.3886, 0.0066, 0.1531, -0.1437, -0.1668, -0.0317, 0.0, 0.0111, 0.0228, -0.196, -0.0441, -0.015, 0.0274, 0.0421, 0.0551, 0.0279, 0.044, 0.0128, 0.0132, -0.0682, -0.0255, -0.0139, 0.1007, 0.0031, 0.0163, 0.0324, -0.0188, 0.0126, 0.0139, 0.0376, -0.0692, 0.0286, -0.0196, -0.0278, -0.0141, -0.0118];   /*NETW*/
+const NET_I = new Int32Array(160), NET_V = new Float64Array(160), NET_K = 60;   // NET_K: log-odds to the old evaluation's points
+function evalNet(S, me) {
+  if (S.winner != null) return evalS(S, me);
+  const n = evalFeat(S, NET_I, NET_V); let z = 0; for (let i = 0; i < n; i++) z += NETW[NET_I[i]] * NET_V[i];
+  let v = (S.cur === me ? z : -z) * NET_K; const m = S.cur;
+  if (canEscapeNow(S, m)) v += m === me ? 4e5 : -4e5; else if (trapped(S, m)) v += m === me ? -4e5 : 4e5;
+  return v;
+}
+let EV = evalS;
 const randPolicy = q => Math.floor(Math.random() * q.opts.length);
 const sigOf = q => q.kind + '|' + q.p + '|' + q.opts.map(o => o.label).join('/');
 const stateKey = S => JSON.stringify([S.pos, S.ready, S.gems, S.aside, S.items, S.white, S.nest, S.power, S.dragon, S.hand, S.away, S.gelf, S.winner]);
@@ -89,7 +136,7 @@ function searchTurn(snap, decs, me, det, turns, ctx, sigs, tr = [0, 0]) {
   const r = probe(snap, decs, turns, det);
   if (!r.req) {
     // (an escape is a walk off the Exit end, so any step taken toward the Dragon before it was wasted)
-    const waste = r.S.winner === me && r.S.reason === 'escape' ? tr[r.S.dragon === 0 ? 1 : 0] : Math.min(tr[0], tr[1]), leaf = {v: evalS(r.S, me) - WASTE * waste, waste, decs, sigs, S: r.S}; if (ctx.leaves) ctx.leaves.push(leaf); return leaf;
+    const waste = r.S.winner === me && r.S.reason === 'escape' ? tr[r.S.dragon === 0 ? 1 : 0] : Math.min(tr[0], tr[1]), leaf = {v: EV(r.S, me) - WASTE * waste, waste, decs, sigs, S: r.S}; if (ctx.leaves) ctx.leaves.push(leaf); return leaf;
   }
   const q = r.req, mine = q.p === me, n = q.opts.length, s2 = sigs.concat(sigOf(q));
   let best = null;
@@ -129,7 +176,7 @@ function aiChoose(G, level) {
   let blunder = Math.random() < L.blunder && !(q.kind === 'tile' && q.who === me && G.S.cur === me);
   if (blunder && L.sample) return careless();
   if (blunder && G._plan && G._plan.snap === G.snap && G._plan.level === level && G._plan.me === me) { if (G._plan.win) blunder = false; else return careless(); }
-  EW = L.w ? Object.assign({}, W0, L.w) : W0;
+  EW = L.w ? Object.assign({}, W0, L.w) : W0; EV = L.net && NETW ? evalNet : evalS;
   if (L.sample) return sampleChoose(G, L);
   // still following the line worked out earlier this turn?
   const at = G.decs.length, pl = G._plan;

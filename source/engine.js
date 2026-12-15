@@ -149,7 +149,7 @@ function ready(S, p, n = 1) {
   const k = Math.min(n, dep(S, p)); if (k <= 0) return 0;
   S.ready[p] += k; log(S, `${nm(S, p)} readies ${k} Gem${k > 1 ? 's' : ''}.`);
   if (S.power === 'insight' && !S.away[p] && !isGemTile(S, S.pos[p]) && S.ready[1 - p] > 0) { log(S, 'Dragon Power (Insight):'); deplete(S, 1 - p, 1); }
-  if (e2(S) && isW(S, 1 - p, 'peebnup') && !S.away[1 - p] && tileColor(S.pos[1 - p]) === 'P' && dep(S, 1 - p) > 0) { pw(S, 1 - p); ready(S, 1 - p, 1); }   // 2E Peebnup: once per time the opponent readies
+  if (e2(S) && isW(S, 1 - p, 'peebnup') && !isW(S, p, 'peebnup') && !S.away[1 - p] && tileColor(S.pos[1 - p]) === 'P' && dep(S, 1 - p) > 0) { pw(S, 1 - p); ready(S, 1 - p, 1); }   // 2E Peebnup: once per time the opponent readies
   return k;
 }
 function deplete(S, p, n = 1) { const k = Math.min(n, S.ready[p]); if (k <= 0) return 0; S.ready[p] -= k; log(S, `${nm(S, p)} depletes ${k} Gem${k > 1 ? 's' : ''}.`); return k; }
