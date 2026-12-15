@@ -209,7 +209,7 @@ function aiChoose(G, level) {
           const det2 = {me, pts: Object.assign({}, det.pts)}; det2.pts[lf.decs.length] = seeds[d];
           sum += searchTurn(G.snap, lf.decs, me, det2, 2, {n: L.opp}, []).v;
         }
-        lf.v2 = 0.85 * sum / L.dets + 0.15 * Math.max(-1e4, Math.min(1e4, lf.v));
+        const mix = L.mix != null ? L.mix : 0.85; lf.v2 = mix * sum / L.dets + (1 - mix) * Math.max(-1e4, Math.min(1e4, lf.v));
       }
       if (!top || lf.v2 > top.v2) top = lf;
     }
