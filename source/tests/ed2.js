@@ -66,7 +66,7 @@ pick(G, o => o.card === 'bait'); if (G.req.kind === 'pick') pick(G, o => o.id ==
 assert.equal(S.hand[1].length, 3); assert.equal(S.hand[0].length, 4); assert.equal(S.known[0].length, 1); assert.equal(S.white[0], 1);
 // chip tune lullaby: the opponent may shuffle a 2-Wing card; otherwise a free Item
 for (const keep of [true, false]) {
-  G = setup(['derby', 'gelf'], ['bait', 'soda', 'step', 'hop'], {pre: S => { S.white[0] = 3; S.supply = 5; S.hacks[0] = 'lullaby'; S.hackDeck = S.hackDeck.filter(h => h !== 'lullaby'); const all = S.deck.concat(S.hand[1]); for (const c of ['fireball', 'gale', 'charge', 'leap']) all.splice(all.indexOf(c), 1); S.hand[1] = ['fireball', 'gale', 'charge', 'leap']; S.deck = all; }}); S = G.S;
+  G = setup(['derby', 'gelf'], ['bait', 'soda', 'step', 'hop'], {pre: S => { S.white[0] = 4; S.supply = 5; S.hacks[0] = 'lullaby'; S.hackDeck = S.hackDeck.filter(h => h !== 'lullaby'); const all = S.deck.concat(S.hand[1]); for (const c of ['fireball', 'gale', 'charge', 'leap']) all.splice(all.indexOf(c), 1); S.hand[1] = ['fireball', 'gale', 'charge', 'leap']; S.deck = all; }}); S = G.S;
   if (S.hacks.filter(h => h === 'lullaby').length !== 1) continue;
   pick(G, o => o.card === 'bait'); if (G.req.kind === 'pick') pick(G, o => o.id === 'no'); pick(G, o => o.act === 'hack' && o.hack === 'lullaby');
   assert.equal(G.req.p, 1); assert.equal(G.req.opts.length, 2);
@@ -104,4 +104,11 @@ G = setup(['derby', 'gelf'], ['hop', 'soda', 'step', 'bait'], {ed: 1, pre: S => 
 G = setup(['derby', 'gelf'], ['bait', 'soda', 'step', 'hop'], {pre: S => { give(S, 0, 'transmog'); const i = S.deck.indexOf('shockwave'); S.nest = ['gale', 'gale', 'charge'].map(c => S.deck.splice(S.deck.indexOf(c), 1)[0]); }}); S = G.S;
 { const w = S.white[0], need = E.flightNeed(S), wn = S.nest.reduce((a, c) => a + E.ACTIONS[c].w, 0); pick(G, o => o.card === 'bait'); let n = 0, sawT = false; while (!S.flights && !G.over && S.turn < 2 && n++ < 30) { if (G.req.kind === 'gem') { sawT = sawT || has(G, o => o.act === 'transmog'); } G.answer(G.req.opts.length - 1); }
   assert(!sawT, 'no Transmogrifier Gem Action in 2E'); if (S.flights) assert(S.white[0] >= w + 4 && S.items[0].includes('transmog'), 'Flight pays 4: ' + w + ' -> ' + S.white[0]); else assert(wn + 3 < need, 'expected a Flight (' + (wn + 3) + '/' + need + ')'); }
+// chip tune lullaby costs 4 in the 2nd Edition (3 in the 1st)
+for (const [ed, w, can] of [[2, 3, false], [2, 4, true], [1, 3, true]]) {
+  G = setup(['derby', 'gelf'], ['bait', 'soda', 'step', 'hop'], {ed, pre: S => { S.white[0] = w; S.hacks[0] = 'lullaby'; S.hackDeck = S.hackDeck.filter(h => h !== 'lullaby'); }});
+  if (G.S.hacks.filter(h => h === 'lullaby').length !== 1) continue;
+  pick(G, o => o.card === 'bait'); let n = 0; while (G.req.kind !== 'gem' && n++ < 20) G.answer(G.req.opts.length - 1);
+  assert.equal(has(G, o => o.act === 'hack' && o.hack === 'lullaby'), can, `ed ${ed}, ${w} White Gems`);
+}
 console.log('2nd Edition tests ok');

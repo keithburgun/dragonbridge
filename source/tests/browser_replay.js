@@ -34,6 +34,9 @@ const PAGE = 'file://' + path.resolve(__dirname, '../dist/dragonbridge.html');
   const end = await play(11, true);
   ok(await p.isVisible('#sheet [data-a="rpwatch"]'), 'the result offers Watch replay');
   const L = await p.evaluate(() => rpList().map(r => ({id: r.id, n: r.decs.length, w: r.winner, why: r.reason, t: r.turns, mode: r.mode})));
+  // the CPU's reasoning is kept with the recording, and survives an export code
+  const th = await p.evaluate(() => { const r = rpList()[0], t = r.th || []; const back = rpUnpack(rpPack(r)); return [t.length, t.every(x => typeof x.s === 'string' && x.s.length > 20 && x.t >= 1 && (x.p === 0 || x.p === 1)), back && (back.th || []).length]; }).catch(e => [0, false, String(e)]);
+  ok(th[0] >= 1 && th[1] && th[2] === th[0], 'the CPU\'s thoughts are recorded with the replay: ' + JSON.stringify(th));
   ok(L.length === 1 && L[0].w === end.winner && L[0].why === end.reason && L[0].t === end.turn && L[0].n > 5, 'the match is in the replay list: ' + JSON.stringify(L));
   // ---- watch it: it plays back to the very same ending
   await p.click('#sheet [data-a="rpwatch"]'); await p.waitForSelector('.rpbar');
@@ -80,6 +83,9 @@ const PAGE = 'file://' + path.resolve(__dirname, '../dist/dragonbridge.html');
   await p.evaluate(() => { toTitle(); const r = rpList()[0]; rpStore(Array.from({length: 40}, (_, i) => Object.assign({}, r, {id: 'x' + i}))); }); ok(await p.evaluate(() => rpList().length === 30), 'only the last 30 are kept');
   // ---- phone
   const ph = await open(390, 780); ok(await ph.evaluate(() => { const t = document.querySelector('#title'); return t.scrollHeight <= t.clientHeight + 1; }), 'the title menu fits on a phone'); await shot(ph, 'phone_title');
+  await p.evaluate(() => { rpOpen(rpList()[0].id); }); await p.waitForSelector('.rpbar [data-v=think]'); await p.click('.rpbar [data-v=think]');
+  ok(await p.evaluate(() => /Thought Process/.test(document.querySelector('#sheet h2').textContent) && (document.querySelectorAll('.thlist p').length > 0 || /no record/.test(document.querySelector('#sheet').textContent))), 'the replay opens the Bot\'s Thought Process window');
+  await p.evaluate(() => { closeOv(); });
   await ph.evaluate(code => { rpImportText(code); }, code); await ph.waitForSelector('.rpbar'); await ph.evaluate(() => rpSeek(9)); await shot(ph, 'phone_replay');
   ok(await ph.evaluate(() => document.querySelector('#app').scrollWidth <= document.querySelector('#app').clientWidth + 1 && document.querySelector('.rpbar').getBoundingClientRect().bottom <= document.querySelector('#hand').getBoundingClientRect().top + 2), 'the replay controls fit on a phone');
   console.log(`replays+volume: ${fails.length} fails, ${errs.length} page errors`, fails, errs);

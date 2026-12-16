@@ -76,6 +76,7 @@ const ED2 = {
     transmog: 'On FLIGHT: gain 4 White Gems.',
     blink: 'On MOVE from a purple tile: +1 Move, and gain a White Gem.',
   },
+  hackCost: {lullaby: 4},
   hacks: {lullaby: 'The opponent may reveal and reshuffle a 2-Wing card from their hand. If they didn’t, gain a free Item.'},
   wiz: {
     eve: ['Turn start: if you are on a purple tile, you have +2 Bump this turn.'],
@@ -87,6 +88,7 @@ const ED2 = {
 };
 const itemText = (i, ed) => ed === 2 && ED2.items[i] || ITEMS[i].t;
 const hackText = (h, ed) => ed === 2 && ED2.hacks[h] || HACKS[h].t;
+const hackBase = (h, ed) => ed === 2 && ED2.hackCost[h] != null ? ED2.hackCost[h] : HACKS[h].cost;   // what a Bridge Hack costs in White Gems, before discounts
 const wizLines = (w, ed) => ed === 2 && ED2.wiz[w] || WIZ[w].t;
 const e2 = S => S.ed === 2;
 WIZ.may2 = {n: 'May Danaris', s: 'May', title: 'Hacking Avenger', t: WIZ.may.t, hidden: true};
@@ -370,7 +372,7 @@ const HACKFX = {
     log(S, `${nm(S, p)} swaps ${ACTIONS[a.card].n} for ${ACTIONS[b.card].n} from the Nest.`); deplete(S, 1 - p, 1);
   },
 };
-const hackCost = (S, p, h) => Math.max(0, HACKS[h].cost - (isW(S, p, 'may') && !e2(S) ? 1 : 0));
+const hackCost = (S, p, h) => Math.max(0, hackBase(h, S.ed) - (isW(S, p, 'may') && !e2(S) ? 1 : 0));
 const hackOk = (S, p, h) => h === 'forge' ? S.hand[p].includes('fireball') && (S.market.length || S.itemDeck.length) : h === 'lullaby' ? e2(S) || S.hand[p].length > 0 : h === 'deals' ? S.hand[p].length > 0 && S.nest.length > 0 : true;
 function* doHack(S, p, h, o = {}) {
   const cost = hackCost(S, p, h); S.white[p] -= cost; S.supply += cost;
@@ -606,6 +608,12 @@ class Belief {
     if (!(t > 0)) return null; let x = rnd01() * t;
     for (let i = 0; i < fit.length; i += 2) { x -= fit[i + 1]; if (x <= 0 || i === fit.length - 2) { const out = []; for (let c = 0; c < fit[i].length; c++) for (let j = fit[i].charCodeAt(c) - 48; j > 0; j--) out.push(CARD_IDS[c]); return out; } }
     return null;
+  }
+  /* For each kind of card: the chance the hidden hand holds at least one (over the hands that fit `pool`). null if none fits. */
+  marginals(pool, n) {
+    if (n !== this.n) return null; let t = 0; const m = new Array(pool.length).fill(0);
+    for (const [key, w] of this.W) { let ok = true; for (let i = 0; i < key.length; i++) if (key.charCodeAt(i) - 48 > pool[i]) { ok = false; break; } if (!ok) continue; t += w; for (let i = 0; i < key.length; i++) if (key.charCodeAt(i) > 48) m[i] += w; }
+    return t > 0 ? m.map(x => x / t) : null;
   }
   /* The average, over every hidden hand that fits `pool` and has n cards, of the lowest vals[c] among the kinds of card
      in that hand or already known (k: counts): what to expect when the other player picks their best card and vals[c]

@@ -7,6 +7,17 @@ const RP_KEY = 'db_replays', RP_MAX = 30;
 function rpList() { try { const L = JSON.parse(store.get(RP_KEY) || '[]'); return Array.isArray(L) ? L : []; } catch (e) { return []; } }
 function rpStore(L) { store.set(RP_KEY, JSON.stringify(L.slice(0, RP_MAX))); }
 /* Start recording (startMatch): puzzles and the tutorial are not recorded. */
+/* What the CPU was thinking when it chose (ai.js: explain), kept with the recording: {t: turn, n: step, p: seat, s: sentences}. */
+function rpThought(G, p, s) { const rec = M && M.rec; if (!rec || typeof s !== 'string') return; (rec.th = rec.th || []).push({t: G.S.turn, n: rec.decs.length, p, s: s.slice(0, 900)}); if (rec.th.length > 400) rec.th.shift(); }
+function rpThoughts() {
+  const rp = M && M.rp; if (!rp) return; rpStop(); const r = rp.r, S = M.G.S, th = Array.isArray(r.th) ? r.th.filter(x => x && typeof x.s === 'string') : [];
+  const who = x => esc(WIZ[r.wiz[x.p]] ? WIZ[r.wiz[x.p]].s : 'CPU'), lvl = r.level && LEVEL_NAMES[r.level] ? LEVEL_NAMES[r.level] + ' CPU' : 'CPU';
+  let h = '', last = null, hit = false;
+  for (const x of th) { if (x.t !== last) { h += `<h3>Turn ${x.t | 0}</h3>`; last = x.t; } const now = x.t === S.turn; h += `<p class="${now ? 'now' : ''}"${now && !hit ? ' id="thnow"' : ''}><b>${who(x)}:</b> ${esc(x.s)}</p>`; if (now) hit = true; }
+  openOv(`<h2>Bot’s Thought Process</h2><p class="lbl" style="margin:0">${th.length ? `What the ${esc(lvl)} worked out each time it chose, in its own words. The turn the replay is on is highlighted.` : 'This replay has no record of the CPU’s thinking: it was saved before the game kept one, or no CPU played in it.'}</p>
+    ${th.length ? `<div class="thlist">${h}</div>` : ''}<div class="acts"><button class="btn pri" data-a="close">Back to the replay</button></div>`, 'think');
+  const e = document.getElementById('thnow'); if (e && e.scrollIntoView) e.scrollIntoView({block: 'center'});
+}
 function rpStart(G, cfg) { return cfg.puzzle || cfg.tutorial || cfg.online === 'guest' || !G.snap ? null : {snap: clone(G.snap), log0: clone(G.S.log.slice(0, G.logAt)), decs: []}; }
 /* Seats swapped: what the other player sees (shared with online play). Tiles are not mirrored: there is one bridge. */
 const SEAT_KEYS = ['hand', 'pos', 'wiz', 'ready', 'gems', 'aside', 'items', 'hackDown', 'white', 'known', 'away', 'gelf', 'gelfR', 'once', 'names', 'script'];
@@ -22,7 +33,7 @@ function rpSave(extra) {
   const rec = M && (extra && extra.rec || M.rec); if (!rec || M.rp || !rec.snap || !Array.isArray(rec.decs)) return null;
   const S = M.G.S, cfg = M.cfg, pov = extra && extra.pov ? 1 : 0;
   const r = Object.assign({v: 1, id: String(M.id) + (pov ? 'g' : ''), at: Date.now(), mode: cfg.mode, level: cfg.level || null, ed: S.ed === 2 ? 2 : 1, pov, oppName: cfg.oppName || null,
-    wiz: rec.snap.wiz.slice(), winner: extra && extra.winner != null ? extra.winner : S.winner, reason: S.reason, turns: S.turn, snap: rec.snap, log0: rec.log0 || [], decs: rec.decs.slice()});
+    wiz: rec.snap.wiz.slice(), winner: extra && extra.winner != null ? extra.winner : S.winner, reason: S.reason, turns: S.turn, snap: rec.snap, log0: rec.log0 || [], decs: rec.decs.slice()}); if (rec.th && rec.th.length) r.th = rec.th;
   M.rec = null;
   const L = rpList().filter(x => x.id !== r.id); L.unshift(r); rpStore(L);
   return r.id;
@@ -165,6 +176,7 @@ function rpTurnEdge(dir) {   // the choice index where the next / previous turn 
 }
 function rpCmd(v) {
   if (!M || !M.rp || M.busy) return; const rp = M.rp;
+  if (v === 'think') return rpThoughts();
   if (v === 'play') return rp.playing ? (rpStop(), render()) : rpPlay();
   rpStop();
   if (v === 'next') { rpFwd(); }
@@ -191,5 +203,6 @@ function rpBar(qe, oe) {
     <button class="btn sm" data-a="rpgo" data-v="tnext" ${end ? 'disabled' : ''}>Turn ▶</button>
     <input type="range" id="rpseek" min="0" max="${rp.n}" step="1" value="${rp.i}" aria-label="Position in the replay">
     <button class="btn sm" data-a="rpgo" data-v="hands" aria-pressed="${!!M.cfg.open}">${M.cfg.open ? 'Hide their hand' : 'Show their hand'}</button>
+    <button class="btn sm" data-a="rpgo" data-v="think">Bot’s Thought Process</button>
     <button class="btn sm" data-a="rpgo" data-v="exit">Exit</button></div>`;
 }

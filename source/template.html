@@ -143,7 +143,7 @@ body.mview{background:var(--out)}
 /* overlays */
 .ov{position:fixed;inset:0;background:#12030899;display:none;align-items:center;justify-content:center;z-index:50;padding:16px;padding-top:max(16px,env(safe-area-inset-top,0px));padding-bottom:max(16px,env(safe-area-inset-bottom,0px))}
 .ov.show{display:flex}
-.sheet.insight{width:min(760px,100%)} .inrow{display:flex;flex-wrap:wrap;gap:10px;justify-content:center} .inrow .cardb{flex:0 1 calc((100% - 30px)/4);max-width:165px;min-width:0} .inrow .cardb img{width:100%;border-radius:9px}
+.sheet.insight,.sheet.think{width:min(760px,100%)} .inrow{display:flex;flex-wrap:wrap;gap:10px;justify-content:center} .inrow .cardb{flex:0 1 calc((100% - 30px)/4);max-width:165px;min-width:0} .inrow .cardb img{width:100%;border-radius:9px}
 .sheet{background:var(--bg2);border:1px solid var(--line);border-radius:16px;padding:16px;max-width:min(760px,100%);max-height:100%;overflow:auto;display:flex;flex-direction:column;gap:10px;box-shadow:0 20px 60px #000c}
 .sheet .acts{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
 .zoom{align-items:center;text-align:center} .zoom img{max-height:62cqh;width:auto;max-width:100%;border-radius:14px;box-shadow:0 10px 30px #000c}
@@ -200,6 +200,8 @@ table.st{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums} 
 }
 @container app (max-height:560px){#app > *{--card:clamp(64px,19cqh,120px);--mini:clamp(30px,8.5cqh,56px)} #prompt{min-height:40px}}
 /* ---------- replays ---------- */
+.thlist{display:flex;flex-direction:column;gap:10px;max-height:min(60vh,520px);overflow-y:auto;text-align:left;padding-right:4px} .thlist h3{margin:.4em 0 0;font:700 .8rem/1 var(--caps);letter-spacing:.08em;text-transform:uppercase;color:var(--gold)}
+.thlist p{margin:0;padding:9px 11px;border:1px solid transparent;border-image:var(--pnl-row) 6 fill/12px;image-rendering:pixelated;line-height:1.4;font-size:.95rem} .thlist p.now{border-image-source:var(--pnl-on)} .thlist p b{color:var(--gold2)}
 .rprow{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:9px 11px;border:1px solid transparent;border-image:var(--pnl-row) 6 fill/12px;image-rendering:pixelated}
 .rprow > img{width:44px;height:44px;border-radius:50%;flex:none}.rpinfo{flex:1 1 180px;min-width:0;display:flex;flex-direction:column;gap:2px}.rpinfo b{overflow-wrap:anywhere}
 .rpcode{font:12px/1.35 ui-monospace,Consolas,monospace;width:100%;min-height:96px;max-height:30cqh;border-radius:10px;border:1.5px solid var(--line);background:var(--panel);color:inherit;padding:8px;resize:vertical;word-break:break-all}
@@ -373,7 +375,7 @@ const wizText = w => `<b>${esc(WIZ[w].title)}</b><br>` + wizLines(w, curEd()).ma
 function zoomThing(kind, id, choose) {
   if (kind === 'wiz') return zoom(im('wz_' + id), WIZ[id].n, wizText(id), choose);
   if (kind === 'item') return zoom(im('it_' + id), ITEMS[id].n, esc(itemText(id, curEd())), choose);
-  if (kind === 'hack') return zoom(im('hk_' + id), HACKS[id].n, `Cost: ${HACKS[id].cost} White Gems. ` + esc(hackText(id, curEd())), choose);
+  if (kind === 'hack') return zoom(im('hk_' + id), HACKS[id].n, `Cost: ${hackBase(id, curEd())} White Gems. ` + esc(hackText(id, curEd())), choose);
   return zoom(im(id), ACTIONS[id].n, esc(ACTIONS[id].t) + `<br><span class="lbl">Wings: ${ACTIONS[id].w} · Dragon Power: ${esc(ACTIONS[id].pw || 'none')}</span>`, choose);
 }
 
@@ -409,7 +411,7 @@ function pump() {
   if (M.cfg.online) { onlPush(); if (q.p !== HUMAN) onlCheckAns(); return; }   // online (host): the other seat is your friend, not the CPU
   if (q.p === HUMAN) { coachFor(q); return; }
   M.busy = true;
-  setTimeout(() => { if (!M || M.G !== G) return; const a = M.cfg.puzzle ? puzzleReply(G, M.cfg.puzzle, M.memo = M.memo || new Map()) : aiChoose(G, M.cfg.level); M.busy = false; answer(a); }, 520 * speed());
+  setTimeout(() => { if (!M || M.G !== G) return; const a = M.cfg.puzzle ? puzzleReply(G, M.cfg.puzzle, M.memo = M.memo || new Map()) : aiChoose(G, M.cfg.level); if (G._why) { rpThought(G, q.p, G._why); G._why = null; } M.busy = false; answer(a); }, 520 * speed());
 }
 /* What just happened, from the new log lines: the played-card splash, sounds, the Flight / Roost banner.
    Returns how long (ms, at Normal speed) to let it show before the next thing. */
@@ -622,7 +624,7 @@ function undo() {   // take back your last choice this turn (only offered while 
   const G = M.G; if (M.busy || G.over || !M.hist || !M.hist.length || !G.req || G.req.p !== HUMAN) return;
   const h = M.hist.pop(), G2 = Game.resume(G.snap, G.decs.slice(0, h.n), G.S.log.slice(0, G.logAt), G.bel0);   // (the CPU's card count carries over an Undo)
   if (!G2.req || G2.req.p !== HUMAN || G2.S.rev !== h.rev) { M.hist = []; return; }   // should not happen: replays are exact
-  if (M.rec) M.rec.decs.length = Math.max(0, M.rec.decs.length - (G.decs.length - h.n));
+  if (M.rec) { M.rec.decs.length = Math.max(0, M.rec.decs.length - (G.decs.length - h.n)); if (M.rec.th) M.rec.th = M.rec.th.filter(x => x.n <= M.rec.decs.length); }
   M.G = G2; M.sub = null; M.gemNew = []; M.gemPrev = null; M.flipSkip = true; $('#ticker').textContent = 'Undone.'; $('#coach').hidden = true; saveMatch(); render();
 }
 /* Keyframes for a hop from (x0,y0) to (x1,y1) (px offsets from where the element sits), rising `lift` px on the way. */

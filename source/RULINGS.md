@@ -59,7 +59,7 @@ New matches use the 2nd Edition cards unless "2nd Edition rules" is unticked on 
 | Techno-Cutlass | Opponent lands on an End or Gem tile: they deplete a Gem and discard a White Gem | No +1 Bump. The White Gem returns to the supply |
 | Accursed Loom | Its Bump gains no White Gem | |
 | Thunderbox | On Flight: Bump 2 | Its owner Bumps on any Flight and keeps the Item; the Dragon Check choice is gone. The Bump gains a White Gem |
-| chip tune lullaby | Opponent may reveal and reshuffle a 2-Wing card; if they don't, gain a free Item | 2-Wing cards: Fireball, Flame Arrow, Magic Dart, Transfer, Checkmate. The free Item is chosen from the Market |
+| chip tune lullaby | Costs 4 (was 3). Opponent may reveal and reshuffle a 2-Wing card; if they don't, gain a free Item | 2-Wing cards: Fireball, Flame Arrow, Magic Dart, Transfer, Checkmate. The free Item is chosen from the Market |
 
 **Undo**
 - Undo takes back your own choices in the current turn, one at a time.

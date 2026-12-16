@@ -176,9 +176,52 @@ function replyTable(G, lf, me, det, L, seeds) {
     const d2 = {me, pts: Object.assign({}, det.pts), bel: det.bel, must: CARD_IDS[c], mustAt: at}; d2.pts[at] = seeds[c];
     const x = searchTurn(G.snap, lf.decs, me, d2, 2, {n: each, only: CARD_IDS[c]}, []); if (!x.none) vals[c] = x.v;
   }
-  let e = det.bel ? det.bel.expect(pool, hid.length, k, vals) : null;
-  if (e == null) e = new Belief(S, me).expect(pool, hid.length, k, vals);
+  let bel = det.bel, e = bel ? bel.expect(pool, hid.length, k, vals) : null;
+  if (e == null) { bel = new Belief(S, me); e = bel.expect(pool, hid.length, k, vals); }
+  if (e != null) { const pr = bel.marginals(pool, hid.length); if (pr) lf.reply = {vals, pr: pr.map((x, c) => k[c] > 0 ? 1 : x), counted: bel === det.bel}; }   // (kept for explaining the choice)
   return e;
+}
+/* ---------- the CPU says why ----------
+   Each time the CPU works out a line of play it leaves a few plain sentences in G._why: what it means to do, how many
+   ways it looked at, how it rates the result, what it liked next best and which reply it fears. The app keeps these
+   with the replay ("Bot's Thought Process"). They describe what the search actually found; nothing is made up after. */
+function stepText(q, i) {
+  const o = q.opts[i], l = o.label || '';
+  if (q.kind === 'card' && o.card) return (q.main ? 'play ' : 'then play ') + ACTIONS[o.card].n;
+  if (q.kind === 'tile') return l === 'Stay' ? 'stay put' : q.verb === 'bump' ? l.charAt(0).toLowerCase() + l.slice(1) : (q.verb || 'go') + ' to ' + l;
+  if (o.item) return 'buy ' + ITEMS[o.item].n; if (o.hack) return 'use ' + HACKS[o.hack].n; if (o.card) return 'choose ' + ACTIONS[o.card].n;
+  if (q.kind === 'gem') return /^end gem phase$/i.test(l) ? 'end the Gem Phase' : `take the Gem Action “${l}”`;
+  return /^no\b/i.test(l) ? 'decline (“' + q.prompt + '”)' : `answer “${l}” (“${q.prompt}”)`;
+}
+function lineText(G, decs, from, det, me, max = 5) {
+  const out = [];
+  for (let k = from; k < decs.length && out.length < max; k++) { const r = probe(G.snap, decs.slice(0, k), 1, det); if (!r.req) break; if (r.req.p !== me || r.req.opts.length < 2) continue; const t = stepText(r.req, decs[k]); if (!/^end the gem phase$|^decline /i.test(t)) out.push(t); }
+  return out;
+}
+const joinSteps = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
+function explain(G, L, me, at, best, others, nWays, nDeep, mine, det) {
+  const pct = v => Math.max(1, Math.min(99, Math.round(100 / (1 + Math.exp(-v / NET_K))))), val = lf => lf.v2 != null ? lf.v2 : lf.v;
+  const rate = v => v > 1e5 ? 'close to winning' : v < -1e5 ? 'in serious danger' : L.net ? `about ${pct(v)}% to win` : `${v >= 0 ? '+' : ''}${Math.round(v)} by my reckoning`;
+  const steps = lineText(G, best.decs, at, det, me), plan = steps.length ? joinSteps(steps) : 'take the only sensible option', out = [];
+  if (best.S.winner === me) return `I can win right now: ${plan}. ${best.S.reason === 'escape' ? 'That walks me off the Exit end of the bridge.' : 'That leaves you to the Dragon.'}`;
+  out.push(mine ? `My plan this turn: ${plan}.` : `Answering on your turn, I ${plan}.`);
+  out.push(`I looked at ${nWays} way${nWays === 1 ? '' : 's'} to play it` + (nDeep ? `, then at your best reply to the ${nDeep} most promising.` : '.'));
+  const v = val(best);
+  if (v <= -9e5) out.push('Every line I can find loses; this one at least makes you find the right play.');
+  else if (v < -1e5) out.push('I think I am in real trouble: if you hold the right card you can finish me next turn. This line leaves you the fewest ways to do it.');
+  else out.push(`That leaves me ${rate(v)}.`);
+  const alt = others.filter(o => o !== best && val(o) > -Infinity).sort((a, b) => val(b) - val(a))[0];
+  if (alt && v > -9e5) {
+    let i = at; while (i < best.decs.length && i < alt.decs.length && best.decs[i] === alt.decs[i]) i++;
+    const r = i < alt.decs.length ? probe(G.snap, alt.decs.slice(0, i), 1, det) : null;
+    if (r && r.req && r.req.p === me) { const d = v - val(alt), close = L.net ? Math.abs(pct(v) - pct(val(alt))) <= 1 : Math.abs(d) < 3; out.push(`Next best was to ${stepText(r.req, alt.decs[i])} (${rate(val(alt))})${close ? ': almost nothing in it.' : '.'}`); }
+  }
+  if (best.reply && v > -9e5) {
+    const R = best.reply; let w = -1; for (let c = 0; c < R.vals.length; c++) if (R.vals[c] !== Infinity && R.pr[c] >= 0.08 && (w < 0 || R.vals[c] < R.vals[w])) w = c;
+    if (w >= 0) { const nmc = ACTIONS[CARD_IDS[w]].n, p = R.pr[w] >= 0.995 ? 'which I know you hold' : `about ${Math.round(R.pr[w] * 100)}% likely${R.counted ? ' by my card count' : ''}`;
+      if (R.vals[w] <= -9e5 || (L.net ? pct(v) - pct(R.vals[w]) >= 4 : v - R.vals[w] >= 8)) out.push(R.vals[w] <= -9e5 ? `If you hold ${nmc} (${p}) you can win at once; I am accepting that because the other lines are worse.` : `The reply I would least like to see is ${nmc} (${p}): that would leave me ${rate(R.vals[w])}.`); }
+  }
+  return out.join(' ');
 }
 function sampleChoose(G, L) {   // Easy
   const q = G.req, me = q.p, n = q.opts.length, per = Math.max(2, Math.ceil(L.sample / n));
@@ -199,11 +242,12 @@ function aiChoose(G, level) {
     const sane = q.opts.map((o, i) => i).filter(i => { const o = q.opts[i]; return !(o.tile != null && q.who === me && d(o.tile) <= 4 && d(o.tile) < here); });
     return sane.length ? sane[Math.floor(Math.random() * sane.length)] : randPolicy(q);
   };
+  const slip = i => { G._why = `A careless moment: I chose to ${stepText(q, i)} without thinking it through. (At this level I sometimes do.)`; return i; };
   let blunder = Math.random() < L.blunder && !(q.kind === 'tile' && q.who === me && G.S.cur === me);
-  if (blunder && L.sample) return careless();
-  if (blunder && G._plan && G._plan.snap === G.snap && G._plan.level === level && G._plan.me === me) { if (G._plan.win) blunder = false; else return careless(); }
+  if (blunder && L.sample) return slip(careless());
+  if (blunder && G._plan && G._plan.snap === G.snap && G._plan.level === level && G._plan.me === me) { if (G._plan.win) blunder = false; else return slip(careless()); }
   EW = L.w ? Object.assign({}, W0, L.w) : W0; EV = L.net && NETW ? evalNet : evalS;
-  if (L.sample) return sampleChoose(G, L);
+  if (L.sample) { const i = sampleChoose(G, L); if (q.kind === 'card' || q.kind === 'gem') G._why = `I tried a few random ways each of my ${n} options could play out, and to ${stepText(q, i)} came out best. I don’t look further ahead than that.`; return i; }
   // still following the line worked out earlier this turn?
   const at = G.decs.length, pl = G._plan;
   if (pl && pl.snap === G.snap && pl.level === level && pl.me === me && pl.steps[at] && pl.steps[at].sig === sigOf(q) && pl.pre === G.decs.slice(0, pl.at).join()) {
@@ -215,7 +259,8 @@ function aiChoose(G, level) {
   const ctx = {n: L.own, leaves: []};
   const gone = mine && !G.S.away[me] && !G.snap.away[me] ? G.S.pos[me] - G.snap.pos[me] : 0;   // how far it has already gone this turn
   let best = searchTurn(G.snap, G.decs, me, det, 1, ctx, [], gone > 0 ? [gone, 0] : [0, -gone]);
-  if (blunder && best.S.winner !== me) return careless();
+  if (blunder && best.S.winner !== me) return slip(careless());
+  const nWays = ctx.leaves.length; let pool = ctx.leaves, nDeep = 0;
   if (L.noise) {   // a little misjudgement, the same for every way of reaching the same position
     const nz = new Map(); for (const lf of ctx.leaves) { if (lf.S.winner != null) continue; const k = stateKey(lf.S); if (!nz.has(k)) nz.set(k, (Math.random() - 0.5) * L.noise); lf.v += nz.get(k); }
     best = ctx.leaves.reduce((a, b) => b.v > a.v ? b : a);
@@ -240,10 +285,12 @@ function aiChoose(G, level) {
       }
       if (!top || lf.v2 > top.v2) top = lf;
     }
-    best = top;
+    best = top; pool = cand.filter(lf => lf.v2 != null); nDeep = pool.length;
   }
   const steps = {}; for (let k = at; k < best.decs.length; k++) steps[k] = {i: best.decs[k], sig: best.sigs[k - at]};
   G._plan = {snap: G.snap, level, me, at, pre: G.decs.join(), steps, win: best.S.winner === me};
+  try { if (pool.length > 400) { const seen = new Set(); pool = pool.slice().sort((a, b) => b.v - a.v).filter(lf => { const k = stateKey(lf.S); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 40); }
+    G._why = explain(G, L, me, at, best, pool.filter(lf => lf === best || stateKey(lf.S) !== stateKey(best.S)).slice(0, 400), nWays, nDeep, mine, det); } catch (e) { G._why = null; }
   return best.decs[at];
 }
 
