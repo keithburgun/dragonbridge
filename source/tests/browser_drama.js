@@ -71,6 +71,17 @@ const dir = process.argv[2], fails = [], ok = (c, m) => { if (!c) fails.push(m);
   ok(await vis() === '111111' && await p.evaluate(() => !M.busy && !!document.querySelector('#hand [data-ci]')), 'then the hand, Market and Hacks, and you can play');
   await p.evaluate(() => startMatch({mode: 'versus', wiz: ['derby', 'gelf'], level: 'easy', seed: 4, first: 0})); await p.waitForTimeout(300); await p.mouse.click(640, 400); await p.waitForTimeout(600);
   ok(await vis() === '111111' && await p.evaluate(() => !M.busy && !document.querySelector('#game').classList.contains('intro')), 'a tap skips the opening: ' + await vis() + await p.evaluate(() => [M.busy, document.querySelector('#game').className].join()));
+  // ---- cards are seen to move: a played card flies from the hand into the Nest, a drawn one rises into the hand, a cleared Nest fans out to the deck
+  await p.evaluate(() => { startMatch({mode: 'versus', wiz: ['bill', 'eve'], level: 'easy', seed: 5, first: 0}); if (introOff) introOff(); }); await p.waitForTimeout(500);
+  const mv = await p.evaluate(() => { const hx = document.querySelector('#hand [data-ci]').getBoundingClientRect().top; answer(M.G.req.opts.findIndex(o => o.card && o.zone === 'hand')); const e = [...document.querySelectorAll('#table .nest .cardb')].pop(); return e ? [e.getAnimations().length, Math.abs(e.getBoundingClientRect().top - hx) < 80, document.querySelectorAll('#hand .cardb').length] : null; });
+  ok(mv && mv[0] > 0 && mv[1] && mv[2] === 3, 'the card played starts at the hand and flies to the Nest: ' + JSON.stringify(mv));
+  await p.waitForTimeout(700);
+  const dr = await p.evaluate(() => { const S = M.G.S; S.hand[0].push(S.deck.pop()); render(); const e = [...document.querySelectorAll('#hand .cardb')].pop(), o = document.querySelector('#hand .cardb'); return [e.getAnimations().length, e.getBoundingClientRect().top > innerHeight - 40, o.getAnimations().length]; });
+  ok(dr[0] > 0 && dr[1] && dr[2] > 0, 'a drawn card comes up from the bottom edge and the others make room: ' + JSON.stringify(dr));
+  await p.waitForTimeout(700);
+  const cl = await p.evaluate(() => { const S = M.G.S; while (S.nest.length < 5) S.nest.push(S.deck.pop()); render(); return new Promise(res => setTimeout(() => { const n = S.nest.length; S.deck.push(...S.nest); S.nest = []; S.market.splice(0, 1, S.itemDeck.pop()); render(); res([n, document.querySelectorAll('#fxlayer img').length, document.querySelector('#table .slot:nth-child(2) .cardb').getAnimations().length]); }, 500)); });
+  ok(cl[1] === cl[0] && cl[2] > 0, 'the Nest\'s cards fly off to the deck and a new Item is dealt in: ' + JSON.stringify(cl));
+  await p.waitForTimeout(1500); ok(await p.evaluate(() => !document.querySelector('#fxlayer img')), 'and nothing is left floating');
   // ---- moves and bumps slide at Normal speed, also on a device set to reduce motion
   const p2 = await b.newPage({viewport: {width: 1280, height: 800}, reducedMotion: 'reduce'}); p2.on('pageerror', e => errs.push(e.message));
   await p2.goto('file://' + path.resolve(__dirname, '../dist/dragonbridge.html')); await p2.waitForTimeout(400);

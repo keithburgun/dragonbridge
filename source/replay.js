@@ -131,7 +131,7 @@ function rpSync() {
 }
 function rpSeek(k) {
   const rp = M.rp; k = Math.max(0, Math.min(rp.n, k)); clearTimeout(rp.timer); rp.playing = false;
-  rp.real = rpRun(rp.r, k); rp.i = k; rp.done = false; M.busy = false; M.fresh = true; resetStage(); M.gemPrev = null; M.gemNew = []; rpSync();
+  rp.real = rpRun(rp.r, k); rp.i = k; rp.done = false; M.busy = false; M.fresh = true; M.flipSkip = true; resetStage(); M.gemPrev = null; M.gemNew = []; rpSync();
   const L = M.G.S.log.filter(e => !/^—/.test(e.m)); $('#ticker').textContent = L.length ? L[L.length - 1].m : '';
   render();
 }

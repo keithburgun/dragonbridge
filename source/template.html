@@ -155,6 +155,8 @@ body.mview{background:var(--out)}
 /* the opening of a match: things arrive in turn (each step class reveals its part) */
 #game.intro:not(.i-opp) .tok.opp,#game.intro:not(.i-me) .tok.me,#game.intro:not(.i-dragon) #dragon,#game.intro:not(.i-hand) #hand .cardb,#game.intro:not(.i-market) #table .slot:nth-child(2) .cardb,#game.intro:not(.i-hacks) #table .slot:nth-child(3) .cardb{opacity:0;transition:none}
 #game.intro #prompt,#game.intro #loglive{visibility:hidden} #game.intro{cursor:pointer} #game.intro #main{pointer-events:none}
+#fxlayer{position:fixed;inset:0;pointer-events:none;z-index:38;overflow:hidden} #fxlayer img{position:absolute;border-radius:6px;box-shadow:0 6px 16px #000a;will-change:transform,opacity}
+.nest .cards .cardb.inplay{z-index:2} .nest .cards .cardb.inplay img{outline:2px solid var(--gold);box-shadow:0 0 14px #ffd86bcc}   /* the card being played, on its way into the Nest */
 #pwr{position:fixed;left:50%;top:40%;transform:translate(-50%,-50%) scale(.7);opacity:0;pointer-events:none;z-index:42;transition:transform .22s cubic-bezier(.3,1.5,.5,1),opacity .2s;display:flex;align-items:center;gap:.8em;background:linear-gradient(#2b0d18f2,#12060cf2);border:3px solid var(--teal);border-radius:999px;padding:.55em 1.6em .55em .55em;box-shadow:0 0 0 3px #000a,0 0 38px var(--teal),0 14px 40px #000d;max-width:92vw}
 #pwr.opp{border-color:var(--orange);box-shadow:0 0 0 3px #000a,0 0 38px var(--orange),0 14px 40px #000d}
 #pwr.on{opacity:1;transform:translate(-50%,-50%) scale(1)}
@@ -268,6 +270,7 @@ body.pad label.padf{border-radius:8px;outline-offset:2px;box-shadow:0 0 0 5px #2
     <aside id="logpane" aria-label="Match log"><h4>Match log</h4><div class="log" id="loglive"></div></aside>
   </section>
   <div id="splash" aria-hidden="true"><img alt=""><b></b></div>
+  <div id="fxlayer" aria-hidden="true"></div>
   <div id="banner" aria-hidden="true"></div>
   <div id="pwr" aria-hidden="true"><img alt=""><div><b></b><span></span></div></div>
   <div id="toast" role="status" aria-live="polite"></div>
@@ -347,7 +350,15 @@ function roar() {   // a synth dragon roar: two detuned low oscillators with a g
   } catch (e) {}
 }
 function steps(n, gap) { for (let i = 0; i < n; i++) setTimeout(() => { const v = 1 - i / n; beep(i % 2 ? 96 : 118, .08, 'triangle', .2 * v, -30); beep(900, .02, 'square', .02 * v); }, i * gap); }   // footsteps fading into the distance
-const SFX = {power: () => [660, 990].forEach((f, i) => setTimeout(() => beep(f, .14, 'triangle', .07, 120), i * 90)), card: () => beep(520, .08), move: () => beep(340, .12, 'sine', .08, 160), bump: () => beep(160, .16, 'square', .06, -70), gem: () => beep(880, .1, 'sine', .06, 220), flight: roar, win: () => [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => beep(f, .18), i * 120)), lose: () => [330, 262, 196].forEach((f, i) => setTimeout(() => beep(f, .25, 'sawtooth', .05), i * 160))};
+function riffle() {   // a deck being shuffled: a quick run of soft paper ticks
+  if (!P.opt.sound) return;
+  try {
+    audio(); const n = 14, len = Math.floor(AC.sampleRate * 0.02), buf = AC.createBuffer(1, len, AC.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2);
+    for (let k = 0; k < n; k++) { const src = AC.createBufferSource(), g = AC.createGain(), f = AC.createBiquadFilter(); src.buffer = buf; f.type = 'bandpass'; f.frequency.value = 2200 + Math.random() * 1800; f.Q.value = 0.8; g.gain.value = 0.16 + 0.1 * Math.random(); src.connect(f).connect(g).connect(MG); src.start(AC.currentTime + k * 0.032 + Math.random() * 0.008); }
+  } catch (e) {}
+}
+const SFX = {shuffle: riffle, power: () => [660, 990].forEach((f, i) => setTimeout(() => beep(f, .14, 'triangle', .07, 120), i * 90)), card: () => beep(520, .08), move: () => beep(340, .12, 'sine', .08, 160), bump: () => beep(160, .16, 'square', .06, -70), gem: () => beep(880, .1, 'sine', .06, 220), flight: roar, win: () => [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => beep(f, .18), i * 120)), lose: () => [330, 262, 196].forEach((f, i) => setTimeout(() => beep(f, .25, 'sawtooth', .05), i * 160))};
 
 /* ---------- screens and overlays ---------- */
 function show(id) { for (const s of document.querySelectorAll('.screen')) s.hidden = s.id !== id; if (id !== 'game') { $('#coach').hidden = true; } }
@@ -522,9 +533,11 @@ function render() {
   M.fresh = false;
   // table
   const w = wings(S), need = flightNeed(S);
+  const fkn = {}, fk = (z, id) => { const k = z + ':' + id; fkn[k] = (fkn[k] || 0) + 1; return `data-fk="${k}:${fkn[k]}"`; };   // each card's identity from one drawing to the next, so it can be seen to move (flip, below)
   const cardB = (kind, id, extra = '') => `<button class="cardb" data-a="zoom${kind}" data-id="${id}" data-peek="${kind === 'item' ? 'it_' : kind === 'hack' ? 'hk_' : ''}${id}" ${extra} aria-label="${esc((kind === 'item' ? ITEMS : kind === 'hack' ? HACKS : ACTIONS)[id].n)}"><img src="${cardImg(kind, id)}" alt=""></button>`;
   const opt = (pred) => { const s = strip.find(x => pred(x.o)); return s ? `data-ci="${s.i}"` : ''; };
-  $('#dpower').innerHTML = S.power ? cardB('card', S.power) : '';
+  const flip0 = flipBefore();
+  $('#dpower').innerHTML = S.power ? cardB('card', S.power, fk('p', S.power)) : '';
   let wr = '<span class="wings" role="img" aria-label="' + w + ' of ' + need + ' Wings">', rr = '<span class="wings" role="img" aria-label="' + S.nest.length + ' of 7 cards">';
   for (let k = 0; k < Math.max(need, w); k++) wr += `<img class="wing${k < w ? '' : ' off'}" src="${im('icon_wing')}" alt="">`;
   for (let k = 0; k < 7; k++) rr += `<span class="pip${k < S.nest.length ? '' : ' off'}"></span>`;
@@ -532,15 +545,16 @@ function render() {
     + `<span class="grp${S.nest.length >= 6 ? ' hot' : ''}">${rr}</span><span><b class="n">${S.nest.length}/7</b> cards to Roost</span></span>`
     + (S.power ? `<span class="lbl">Dragon Power: <b>${esc(ACTIONS[S.power].n)}</b>${ACTIONS[S.power].pw ? ' · ' + esc(ACTIONS[S.power].pw) : ' (no effect)'}</span>` : '');
   $('#table').innerHTML = `
-    <div class="slot nest"><h4>Dragon Nest</h4><div class="cards">${S.nest.map(c => cardB('card', c, opt(o => o.zone === 'nest' && o.card === c))).join('') || '<div class="empty">empty</div>'}</div>
-      <div class="meter"><span class="lbl" title="Cards left in the Action Deck">Deck ${S.deck.length}</span></div></div>
-    <div class="slot"><h4>Item Market · ${itemCost(S)} Gems</h4><div class="cards">${S.market.map(i => cardB('item', i, opt(o => o.item === i))).join('') || '<div class="empty">empty</div>'}</div></div>
-    <div class="slot"><h4>Bridge Hacks</h4><div class="cards">${S.hacks.map(h => cardB('hack', h, opt(o => o.hack === h))).join('')}</div><div class="meter wcount"><img src="${im('icon_white')}" alt="">${S.supply} in supply</div></div>`;
+    <div class="slot nest"><h4>Dragon Nest</h4><div class="cards">${S.nest.map(c => cardB('card', c, opt(o => o.zone === 'nest' && o.card === c) + ' ' + fk('n', c))).join('') + S.inPlay.map(c => cardB('card', c, fk('n', c)).replace('class="cardb"', 'class="cardb inplay"')).join('') || '<div class="empty">empty</div>'}</div>
+      <div class="meter"><span class="lbl" id="decklbl" title="Cards left in the Action Deck">Deck ${S.deck.length}</span></div></div>
+    <div class="slot"><h4>Item Market · ${itemCost(S)} Gems</h4><div class="cards">${S.market.map(i => cardB('item', i, opt(o => o.item === i) + ' ' + fk('m', i))).join('') || '<div class="empty">empty</div>'}</div></div>
+    <div class="slot"><h4>Bridge Hacks</h4><div class="cards">${S.hacks.map(h => cardB('hack', h, opt(o => o.hack === h) + ' ' + fk('k', h))).join('')}</div><div class="meter wcount"><img src="${im('icon_white')}" alt="">${S.supply} in supply</div></div>`;
   for (const e of document.querySelectorAll('#table [data-ci]')) e.classList.add('sel');
   // hand
   $('#hand').classList.toggle('many', S.hand[HUMAN].length > 4); $('#hand').style.setProperty('--n', S.hand[HUMAN].length);
   const myKnown = knownOf(S, HUMAN);   // an eye marks cards the opponent has seen
-  $('#hand').innerHTML = S.hand[HUMAN].map((c, j) => { const k = myKnown.indexOf(c), eye = k >= 0; if (eye) myKnown.splice(k, 1); return `<button class="cardb ${handPick[j] != null ? 'can' : q ? 'no' : ''}" data-a="hand" data-id="${c}" data-peek="${c}" ${handPick[j] != null ? `data-ci="${handPick[j]}"` : ''} aria-label="${esc(ACTIONS[c].n)}${eye ? ' (known to your opponent)' : ''}"><img src="${im(c)}" alt="">${eye ? EYE : ''}</button>`; }).join('');
+  $('#hand').innerHTML = S.hand[HUMAN].map((c, j) => { const k = myKnown.indexOf(c), eye = k >= 0; if (eye) myKnown.splice(k, 1); return `<button class="cardb ${handPick[j] != null ? 'can' : q ? 'no' : ''}" ${fk('h', c)} data-a="hand" data-id="${c}" data-peek="${c}" ${handPick[j] != null ? `data-ci="${handPick[j]}"` : ''} aria-label="${esc(ACTIONS[c].n)}${eye ? ' (known to your opponent)' : ''}"><img src="${im(c)}" alt="">${eye ? EYE : ''}</button>`; }).join('');
+  flipAfter(flip0, S);
   // prompt
   const lg = $('#loglive'); if (lg.dataset.n !== String(S.log.length) || lg.dataset.g !== String(M.id)) { lg.innerHTML = logHtml(S.log); lg.dataset.n = S.log.length; lg.dataset.g = M.id; lg.scrollTop = lg.scrollHeight; }
   const qe = $('#q'), oe = $('#opts');
@@ -609,7 +623,7 @@ function undo() {   // take back your last choice this turn (only offered while 
   const h = M.hist.pop(), G2 = Game.resume(G.snap, G.decs.slice(0, h.n), G.S.log.slice(0, G.logAt), G.bel0);   // (the CPU's card count carries over an Undo)
   if (!G2.req || G2.req.p !== HUMAN || G2.S.rev !== h.rev) { M.hist = []; return; }   // should not happen: replays are exact
   if (M.rec) M.rec.decs.length = Math.max(0, M.rec.decs.length - (G.decs.length - h.n));
-  M.G = G2; M.sub = null; M.gemNew = []; M.gemPrev = null; $('#ticker').textContent = 'Undone.'; $('#coach').hidden = true; saveMatch(); render();
+  M.G = G2; M.sub = null; M.gemNew = []; M.gemPrev = null; M.flipSkip = true; $('#ticker').textContent = 'Undone.'; $('#coach').hidden = true; saveMatch(); render();
 }
 /* Keyframes for a hop from (x0,y0) to (x1,y1) (px offsets from where the element sits), rising `lift` px on the way. */
 function arcFrames(x0, y0, x1, y1, lift, grow = 1.2) {
@@ -648,7 +662,56 @@ function intro(done) {
   at(t, () => { g.classList.add('i-hacks'); deal('#table .slot:nth-child(3) .cardb', 220, 'translateY(-30%) scale(1.5)'); }); t += 220 * 3 + 350;
   at(t, () => end());
 }
+/* ---------- cards seen to move ----------
+   render() redraws the table from scratch, so before it does, flipBefore() notes where every card is; afterwards
+   flipAfter() starts each card from where it (or the card it came from) was and lets it slide home:
+   a card you draw rises from the bottom edge while the rest of your hand makes room; a card played travels from the
+   hand to the Nest; new Items and Bridge Hacks are dealt into their places; and when the Nest is cleared its cards fan
+   out and fly to the deck one after another, with the sound of a shuffle. */
+let flipFor = null;
+function flipBefore() {
+  const m = new Map(); if (!speed() || window.TEST_FAST) return m;
+  for (const e of document.querySelectorAll('#game [data-fk]')) { const r = e.getBoundingClientRect(), im = e.querySelector('img'); if (r.width) m.set(e.dataset.fk, {r, src: im && im.src, id: e.dataset.id, z: e.dataset.fk[0]}); }
+  return m;
+}
+function flipAfter(prev, S) {
+  const first = flipFor !== M.id || M.flipSkip || $('#game').classList.contains('intro'); flipFor = M.id; M.flipSkip = false;
+  if (first || !speed() || window.TEST_FAST || !document.body.animate) return;
+  const sp = Math.max(0.5, speed()), now = new Map(), gone = [], ease = 'cubic-bezier(.2,.8,.3,1)';
+  for (const e of document.querySelectorAll('#game [data-fk]')) now.set(e.dataset.fk, e);
+  for (const [k, o] of prev) if (!now.has(k)) gone.push(o);
+  const slide = (e, from, ms, delay = 0, extra = '') => { const r = e.getBoundingClientRect(), b = getComputedStyle(e).transform, sx = from.width / r.width || 1;
+    const dx = from.left + from.width / 2 - (r.left + r.width / 2), dy = from.top + from.height / 2 - (r.top + r.height / 2); if (Math.abs(dx) < 1 && Math.abs(dy) < 1 && Math.abs(sx - 1) < .02) return;
+    e.animate([{transform: `translate(${dx}px,${dy}px) scale(${sx}) ${extra} ${b === 'none' ? '' : b}`, zIndex: 5}, {zIndex: 5}], {duration: ms * sp, delay: delay * sp, easing: ease, fill: 'backwards'}); };
+  const rectOf = sel => { const e = document.querySelector(sel); return e ? e.getBoundingClientRect() : null; };
+  let drawn = 0, dealt = 0;
+  for (const [k, e] of now) {
+    const o = prev.get(k), z = k[0], id = e.dataset.id;
+    if (o) { slide(e, o.r, 240); continue; }
+    const i = gone.findIndex(g => g.id === id && (z === 'n' || z === 'p' || z === 'h') && (g.z === 'h' || g.z === 'n' || g.z === 'p'));   // the same card, leaving another place
+    if (i >= 0) { slide(e, gone.splice(i, 1)[0].r, 380); continue; }
+    const r = e.getBoundingClientRect();
+    if (z === 'h') { const d = drawn++ * 110; slide(e, {left: r.left, top: innerHeight + 10, width: r.width, height: r.height}, 360, d, 'rotate(5deg)'); setTimeout(() => SFX.card(), d * sp); }   // drawn: up from the bottom edge
+    else if (z === 'n') {   // into the Nest from the other player's hand, or off the top of the deck
+      const from = S.cur !== HUMAN ? rectOf('#oppbar .oppinfo') || rectOf('#oppbar') : rectOf('#decklbl');
+      if (from) slide(e, {left: from.left + from.width / 2 - r.width / 2, top: from.top + from.height / 2 - r.height / 2, width: r.width, height: r.height}, 420);
+    }
+    else if (z === 'm' || z === 'k') { const d = dealt++ * 140; e.animate([{transform: 'translateY(-45%) scale(1.5)', opacity: 0}, {transform: 'none', opacity: 1}], {duration: 320 * sp, delay: d * sp, easing: 'cubic-bezier(.3,1.4,.5,1)', fill: 'backwards'}); setTimeout(() => SFX.card(), d * sp); }
+  }
+  // what has left the table: Nest cards fan out and go back into the deck; a bought Item goes to its buyer
+  const L = $('#fxlayer'), nest = gone.filter(g => g.z === 'n' && g.src), to = rectOf('#decklbl');
+  const ghost = (g, frames, ms, delay) => { const im = document.createElement('img'); im.src = g.src; im.style.cssText = `left:${g.r.left}px;top:${g.r.top}px;width:${g.r.width}px;height:${g.r.height}px`; L.appendChild(im);
+    const a = im.animate(frames, {duration: ms * sp, delay: delay * sp, easing: 'cubic-bezier(.4,0,.6,1)', fill: 'both'}); a.onfinish = a.oncancel = () => im.remove(); };
+  if (to) nest.forEach((g, i) => {
+    const n = nest.length, k = n - 1 - i, ang = (i - (n - 1) / 2) * 13, tx = to.left + to.width / 2 - (g.r.left + g.r.width / 2), ty = to.top + to.height / 2 - (g.r.top + g.r.height / 2);   // (the top card goes first)
+    ghost(g, [{transform: 'none', opacity: 1}, {transform: `translate(${ang * 1.6}px,${-g.r.height * .55}px) rotate(${ang}deg)`, opacity: 1, offset: .45}, {transform: `translate(${tx}px,${ty}px) rotate(${ang * 3}deg) scale(.35)`, opacity: 0}], 460, k * 70);
+  });
+  if (nest.length > 1) SFX.shuffle();
+  const bar = rectOf(S.cur === HUMAN ? '#mebar .items' : '#oppbar .items') || rectOf(S.cur === HUMAN ? '#mebar' : '#oppbar');
+  if (bar) for (const g of gone) if (g.z === 'm' && g.src && document.querySelector(`#game .items [data-id="${g.id}"]`)) ghost(g, [{transform: 'none', opacity: 1}, {transform: `translate(${bar.left + bar.width / 2 - (g.r.left + g.r.width / 2)}px,${bar.top + bar.height / 2 - (g.r.top + g.r.height / 2)}px) scale(.6)`, opacity: .2}], 380, 0);
+}
 function resetStage() {   // undo whatever the last match's ending left on screen
+  $('#fxlayer').innerHTML = '';
   if (introOff) introOff(true);
   const dg = $('#dragon'); if (dg.getAnimations) dg.getAnimations({subtree: true}).forEach(a => a.cancel());   // a pounce leaves the Dragon's face on its victim
   dg.style.zIndex = ''; dg.style.pointerEvents = ''; dg.classList.remove('flying');
