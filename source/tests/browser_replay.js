@@ -85,6 +85,10 @@ const PAGE = 'file://' + path.resolve(__dirname, '../dist/dragonbridge.html');
   const ph = await open(390, 780); ok(await ph.evaluate(() => { const t = document.querySelector('#title'); return t.scrollHeight <= t.clientHeight + 1; }), 'the title menu fits on a phone'); await shot(ph, 'phone_title');
   await p.evaluate(() => { rpOpen(rpList()[0].id); }); await p.waitForSelector('.rpbar [data-v=think]'); await p.click('.rpbar [data-v=think]');
   ok(await p.evaluate(() => /Thought Process/.test(document.querySelector('#sheet h2').textContent) && (document.querySelectorAll('.thlist p').length > 0 || /no record/.test(document.querySelector('#sheet').textContent))), 'the replay opens the Bot\'s Thought Process window');
+  // the Expert then goes over the turns you played, marks each one, and the review is kept with the replay
+  await p.waitForFunction(() => !document.querySelector('#rvbusy') && document.querySelector('.thlist p.rv'), null, {timeout: 60000});
+  const rvw = await p.evaluate(() => { const r = rpList().find(x => x.id === M.rp.r.id), ps = [...document.querySelectorAll('.thlist p.rv')]; return [ps.length, (r.rv || []).length, ps.every(e => /^(rv) (ok|meh|bad)/.test(e.className) && /On your turn: You chose to /.test(e.textContent)), !!document.querySelector('.rvsum')]; });
+  ok(rvw[0] > 0 && rvw[0] === rvw[1] && rvw[2] && rvw[3], 'each of your turns is reviewed and marked: ' + JSON.stringify(rvw));
   await p.evaluate(() => { closeOv(); });
   await ph.evaluate(code => { rpImportText(code); }, code); await ph.waitForSelector('.rpbar'); await ph.evaluate(() => rpSeek(9)); await shot(ph, 'phone_replay');
   ok(await ph.evaluate(() => document.querySelector('#app').scrollWidth <= document.querySelector('#app').clientWidth + 1 && document.querySelector('.rpbar').getBoundingClientRect().bottom <= document.querySelector('#hand').getBoundingClientRect().top + 2), 'the replay controls fit on a phone');

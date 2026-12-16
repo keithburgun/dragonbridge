@@ -35,6 +35,7 @@ const fails = [], ok = (c, m) => { if (!c) fails.push(m); };
   await p.waitForFunction(() => M.G.over || !M.busy && M.G.req && M.G.req.p === 0);
   const before = await p.evaluate(() => JSON.stringify([M.G.S.turn, M.G.S.pos, M.G.S.hand, M.G.S.nest]));
   if (!(await p.evaluate(() => M.G.over))) {
+    await p.evaluate(() => closeOv());   // (a popup such as Insight's may be open after the last click)
     await p.click('[data-a="menu"]'); await p.evaluate(() => toTitle());
     ok(await p.isVisible('#contbtn'), 'Continue button after quitting'); await p.click('#contbtn'); await p.waitForTimeout(200);
     ok(before === await p.evaluate(() => JSON.stringify([M.G.S.turn, M.G.S.pos, M.G.S.hand, M.G.S.nest])), 'resumed match differs from the saved one');

@@ -9,14 +9,57 @@ function rpStore(L) { store.set(RP_KEY, JSON.stringify(L.slice(0, RP_MAX))); }
 /* Start recording (startMatch): puzzles and the tutorial are not recorded. */
 /* What the CPU was thinking when it chose (ai.js: explain), kept with the recording: {t: turn, n: step, p: seat, s: sentences}. */
 function rpThought(G, p, s) { const rec = M && M.rec; if (!rec || typeof s !== 'string') return; (rec.th = rec.th || []).push({t: G.S.turn, n: rec.decs.length, p, s: s.slice(0, 900)}); if (rec.th.length > 400) rec.th.shift(); }
+/* After the game the Expert goes back over the turns you played (ai.js: aiReview): from your seat, with your hand and
+   what you had seen, it says what it would have done and marks each turn. Worked out a turn at a time the first time the
+   window is opened, then kept with the replay: r.rv = [{t: turn, n: step, mark, s}]. */
+function rpCanReview(r) { return r && r.mode !== 'online' && !r.pov && !!r.level && typeof aiReview === 'function'; }
+function rpReview(r, marks, tick, done) {
+  const S = clone(r.snap); S.log = []; const G = new Game(S); G.track(); const out = []; let i = 0;
+  const turns = marks.filter((t, k) => k === 0 || marks[k - 1] !== t).length;
+  const step = () => {
+    if (!M || !M.rp || M.rp.r !== r) return;   // the replay was closed
+    const t0 = Date.now();
+    while (i < r.decs.length && G.req && !G.over && Date.now() - t0 < 40) {
+      if (!G.decs.length && G.S.cur === 0) {   // the start of one of your turns
+        let j = i + 1; while (j < r.decs.length && marks[j] === marks[i]) j++;
+        let v = null; try { v = aiReview(G, r.decs.slice(i, j)); } catch (e) {}
+        if (v) out.push({t: G.S.turn, n: i, mark: v.mark, s: v.s});
+        const d = r.decs[i]; G.answer(d < G.req.opts.length ? d : 0); i++; tick(G.S.turn, turns); return setTimeout(step, 0);
+      }
+      const d = r.decs[i]; G.answer(d < G.req.opts.length ? d : 0); i++;
+    }
+    if (i < r.decs.length && G.req && !G.over) return setTimeout(step, 0);
+    done(out);
+  };
+  setTimeout(step, 30);
+}
+const RV_ICON = {ok: ['✓', 'I agree with this turn'], meh: ['?', 'Fine, but not what I would have done'], bad: ['✕', 'I think this was a mistake']};
 function rpThoughts() {
   const rp = M && M.rp; if (!rp) return; rpStop(); const r = rp.r, S = M.G.S, th = Array.isArray(r.th) ? r.th.filter(x => x && typeof x.s === 'string') : [];
+  const can = rpCanReview(r), rv = can && Array.isArray(r.rv) ? r.rv.filter(x => x && typeof x.s === 'string' && RV_ICON[x.mark]) : [], busy = can && !Array.isArray(r.rv);
   const who = x => esc(WIZ[r.wiz[x.p]] ? WIZ[r.wiz[x.p]].s : 'CPU'), lvl = r.level && LEVEL_NAMES[r.level] ? LEVEL_NAMES[r.level] + ' CPU' : 'CPU';
+  const all = th.map(x => Object.assign({k: 0}, x)).concat(rv.map(x => Object.assign({k: 1}, x))).sort((a, b) => (a.t - b.t) || ((a.n | 0) - (b.n | 0)) || (a.k - b.k));
   let h = '', last = null, hit = false;
-  for (const x of th) { if (x.t !== last) { h += `<h3>Turn ${x.t | 0}</h3>`; last = x.t; } const now = x.t === S.turn; h += `<p class="${now ? 'now' : ''}"${now && !hit ? ' id="thnow"' : ''}><b>${who(x)}:</b> ${esc(x.s)}</p>`; if (now) hit = true; }
-  openOv(`<h2>Bot’s Thought Process</h2><p class="lbl" style="margin:0">${th.length ? `What the ${esc(lvl)} worked out each time it chose, in its own words. The turn the replay is on is highlighted.` : 'This replay has no record of the CPU’s thinking: it was saved before the game kept one, or no CPU played in it.'}</p>
-    ${th.length ? `<div class="thlist">${h}</div>` : ''}<div class="acts"><button class="btn pri" data-a="close">Back to the replay</button></div>`, 'think');
+  for (const x of all) {
+    if (x.t !== last) { h += `<h3>Turn ${x.t | 0}</h3>`; last = x.t; } const now = x.t === S.turn, at = now && !hit ? ' id="thnow"' : ''; if (now) hit = true;
+    h += x.k ? `<p class="rv ${x.mark}${now ? ' now' : ''}"${at}><span class="rvm" role="img" aria-label="${RV_ICON[x.mark][1]}">${RV_ICON[x.mark][0]}</span><span><b>On your turn:</b> ${esc(x.s)}</span></p>`
+             : `<p class="${now ? 'now' : ''}"${at}><b>${who(x)}:</b> ${esc(x.s)}</p>`;
+  }
+  const n = {ok: 0, meh: 0, bad: 0}; for (const x of rv) n[x.mark]++;
+  const sum = rv.length ? `<p class="rvsum"><span class="rvm ok">✓</span> ${n.ok} agreed <span class="rvm meh">?</span> ${n.meh} fine <span class="rvm bad">✕</span> ${n.bad} mistake${n.bad === 1 ? '' : 's'}</p>` : '';
+  const intro = (th.length ? `What the ${esc(lvl)} worked out each time it chose, in its own words. ` : '') + (can ? 'After each of your turns the Expert says what it would have done in your seat, with your hand and what you had seen: ✓ it agrees, ? fine, ✕ a mistake in its view. ' : '') + (all.length ? 'The turn the replay is on is highlighted.' : '');
+  openOv(`<h2>Bot’s Thought Process</h2><p class="lbl" style="margin:0">${intro || 'This replay has no record of the CPU’s thinking: it was saved before the game kept one, or no CPU played in it.'}</p>${sum}
+    ${busy ? '<p class="lbl" id="rvbusy" style="margin:0">The Expert is going over your turns…</p>' : ''}
+    ${all.length ? `<div class="thlist">${h}</div>` : ''}<div class="acts"><button class="btn pri" data-a="close">Back to the replay</button></div>`, 'think');
   const e = document.getElementById('thnow'); if (e && e.scrollIntoView) e.scrollIntoView({block: 'center'});
+  if (busy && !rp.reviewing) {
+    rp.reviewing = true;
+    rpReview(r, rp.marks, (t, of) => { const b = document.getElementById('rvbusy'); if (b) b.textContent = `The Expert is going over your turns… turn ${t}`; }, out => {
+      rp.reviewing = false; r.rv = out;
+      try { const L = rpList(), k = L.findIndex(x => x.id === r.id); if (k >= 0) { L[k].rv = out; rpStore(L); } } catch (e) {}
+      if (M && M.rp === rp && $('#sheet').classList.contains('think') && $('#ov').classList.contains('show')) rpThoughts();
+    });
+  }
 }
 function rpStart(G, cfg) { return cfg.puzzle || cfg.tutorial || cfg.online === 'guest' || !G.snap ? null : {snap: clone(G.snap), log0: clone(G.S.log.slice(0, G.logAt)), decs: []}; }
 /* Seats swapped: what the other player sees (shared with online play). Tiles are not mirrored: there is one bridge. */

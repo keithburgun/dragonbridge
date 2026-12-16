@@ -223,6 +223,47 @@ function explain(G, L, me, at, best, others, nWays, nDeep, mine, det) {
   }
   return out.join(' ');
 }
+/* ---------- the Expert reviews a turn someone else played ----------
+   G stands at the start of a turn; `line` is every choice that was then made in it. Sitting in the mover's seat, with
+   the mover's own hand and the mover's card count (never the other player's hidden cards), the Expert works out what it
+   would have played and rates both lines the same way it rates its own. Returns null if the turn cannot be judged, else
+   {mark: 'ok' | 'meh' | 'bad', s: sentences, played, best}. */
+function aiReview(G, line) {
+  const L = LEVELS.expert, me = G.S.cur, q0 = G.req; if (!q0 || G.decs.length) return null;
+  EW = W0; EV = NETW ? evalNet : evalS;
+  const det = {me, pts: {}, bel: G.bel ? G.bel[me] : null}, ctx = {n: L.own, leaves: []};
+  const end = probe(G.snap, line, 1, det); if (end.req) return null;   // (the record stops before the turn does)
+  searchTurn(G.snap, [], me, det, 1, ctx, [], [0, 0]);
+  const mineSteps = lineText(G, line, 0, det, me, 6); if (!mineSteps.length) return null;   // nothing was really chosen
+  const pct = v => Math.max(1, Math.min(99, Math.round(100 / (1 + Math.exp(-v / NET_K))))), key = stateKey(end.S);
+  const act = ctx.leaves.find(l => stateKey(l.S) === key) || {v: EV(end.S, me), decs: line.slice(), sigs: [], S: end.S};
+  const played = joinSteps(mineSteps), seen = new Set(), cand = [];
+  for (const lf of ctx.leaves.slice().sort((a, b) => b.v - a.v)) { const k = stateKey(lf.S); if (seen.has(k)) continue; seen.add(k); cand.push(lf); if (cand.length >= L.top) break; }
+  if (!cand.includes(act) && !seen.has(key)) cand.push(act); else if (!cand.includes(act)) act.same = cand.find(l => stateKey(l.S) === key);
+  const seeds = Array.from({length: CARD_IDS.length}, () => Math.floor(Math.random() * 2 ** 31)), mix = 0.85;
+  let best = null;
+  for (const lf of cand) {
+    const tv = lf.S.winner == null ? replyTable(G, lf, me, det, L, seeds) : null;
+    lf.v2 = lf.S.winner != null || tv == null ? lf.v : mix * tv + (1 - mix) * Math.max(-1e4, Math.min(1e4, lf.v));
+    if (!best || lf.v2 > best.v2) best = lf;
+  }
+  const mine = act.same || act, same = stateKey(best.S) === key, vb = best.v2, va = mine.v2, bestTxt = joinSteps(lineText(G, best.decs, 0, det, me, 6));
+  const rate = v => v > 1e5 ? 'close to winning' : v < -1e5 ? 'in serious danger' : `about ${pct(v)}% to win`;
+  let mark, s;
+  if (end.S.winner === me) { mark = 'ok'; s = `You chose to ${played}, which won the game. Nothing to add.`; }
+  else if (best.S.winner === me) { mark = 'bad'; s = `You chose to ${played}, but you could have won on the spot: ${bestTxt}.`; }
+  else if (end.S.winner != null) { mark = 'bad'; s = `You chose to ${played}, which lost at once. I would have chosen to ${bestTxt} (${rate(vb)}).`; }
+  else if (same) { mark = 'ok'; s = `You chose to ${played}: ${rate(va)} by my reckoning. I would have played it the same way.`; }
+  else {
+    const gap = (vb > 1e5 ? 100 : vb < -1e5 ? 0 : pct(vb)) - (va > 1e5 ? 100 : va < -1e5 ? 0 : pct(va));
+    mark = gap <= 2 ? 'ok' : gap <= 8 ? 'meh' : 'bad';
+    s = `You chose to ${played}: ${rate(va)} by my reckoning. ` + (mark === 'ok' ? `I would have chosen to ${bestTxt}, but there is nothing in it (${rate(vb)}).`
+      : mark === 'meh' ? `That is fine, though I prefer to ${bestTxt} (${rate(vb)}).` : `I think that was a mistake: I would have chosen to ${bestTxt} (${rate(vb)}).`);
+    const R = mine.reply; if (R && mark !== 'ok' && va > -9e5) { let w = -1; for (let c = 0; c < R.vals.length; c++) if (R.vals[c] !== Infinity && R.pr[c] >= 0.08 && (w < 0 || R.vals[c] < R.vals[w])) w = c;
+      if (w >= 0 && (R.vals[w] <= -9e5 || pct(va) - pct(R.vals[w]) >= 5)) s += ` Your line is exposed to ${ACTIONS[CARD_IDS[w]].n} (about ${Math.round(R.pr[w] * 100)}% likely from the cards you had seen)${R.vals[w] <= -9e5 ? ', which would win for me outright.' : '.'}`; }
+  }
+  return {mark, s, played, best: bestTxt};
+}
 function sampleChoose(G, L) {   // Easy
   const q = G.req, me = q.p, n = q.opts.length, per = Math.max(2, Math.ceil(L.sample / n));
   let bi = 0, bv = -Infinity;
