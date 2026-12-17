@@ -29,11 +29,11 @@ assert(/Abragail/.test(G.req.prompt) && !has(G, o => o.id === 'gem'), G.req.prom
 G = setup(['derby', 'gelf'], ['hop', 'soda', 'step', 'bait'], {pre: S => give(S, 0, 'skates')}); pick(G, o => o.card === 'hop'); assert(/Move up to 4$/.test(G.req.prompt), G.req.prompt);
 assert.equal(G.req.opts.length, 9);
 // Accursed Loom: its Bump gains no White Gem
-G = setup(['derby', 'gelf'], ['hop', 'soda', 'step', 'bait'], {pre: S => give(S, 0, 'loom')}); S = G.S; pick(G, o => o.card === 'hop'); pick(G, o => o.label === 'Stay'); pick(G, o => o.id === 'yes'); pick(G, o => o.dir === 1 && o.total === 1);
+G = setup(['derby', 'gelf'], ['hop', 'soda', 'step', 'bait'], {pre: S => give(S, 0, 'loom')}); S = G.S; pick(G, o => o.card === 'hop'); pick(G, o => o.label === 'Stay'); assert(/Bump 2 now/.test(G.req.prompt), G.req.prompt); pick(G, o => o.id === 'yes'); pick(G, o => o.dir === 1 && o.total === 2);
 assert.equal(S.white[0], 0);
-// Techno-Cutlass: no +1; landing on a Gem tile depletes and costs a White Gem
+// Techno-Cutlass: a flat +1 Bump; landing on a Gem tile depletes and costs a White Gem
 G = setup(['derby', 'gelf'], ['dart', 'soda', 'step', 'bait'], {pre: S => { give(S, 0, 'cutlass'); S.white[1] = 2; S.supply = 6; S.pos[1] = 11; }}); S = G.S;
-pick(G, o => o.card === 'dart'); pick(G, o => o.dir === 1);   // 11 -> 12, a Gem tile
+pick(G, o => o.card === 'dart'); assert(has(G, o => o.dir === -1 && o.total === 2) && has(G, o => o.dir === 1 && o.total === 2), 'the +1 works in both directions'); pick(G, o => o.dir === 1 && o.total === 1);   // 11 -> 12, a Gem tile
 assert.equal(S.pos[1], 12); assert.equal(S.white[1], 1); assert.equal(S.ready[1], 0);
 // Cool Backpack: readying on a Gem tile readies a second Gem
 G = setup(['derby', 'gelf'], ['bait', 'soda', 'step', 'hop'], {pre: S => { give(S, 0, 'backpack'); S.ready[0] = 0; S.pos[0] = 8; }}); S = G.S;
@@ -97,8 +97,8 @@ pick(G, o => o.card === 'bait'); toGem(G); assert(!has(G, o => o.act === 'peeb')
 G = setup(['peebnup', 'derby'], ['soda', 'hop', 'step', 'bait'], {ed: 1, pre: S => { S.ready = [0, 0]; }}); pick(G, o => o.card === 'bait'); toGem(G); assert(has(G, o => o.act === 'peeb'), '1E keeps the Gem Action');
 // Blink Scroll: from a purple tile, +1 Move and a White Gem; kept
 G = setup(['derby', 'gelf'], ['hop', 'soda', 'step', 'bait'], {pre: S => { give(S, 0, 'blink'); S.pos = [11, 9]; }}); S = G.S;
-pick(G, o => o.card === 'hop'); assert(/Move up to 4$/.test(G.req.prompt), G.req.prompt); { const w = S.white[0]; pick(G, o => o.tile === 13); assert(S.white[0] === w + 1 && S.items[0].includes('blink'), 'a White Gem, and the Scroll stays'); }
-G = setup(['derby', 'gelf'], ['hop', 'soda', 'step', 'bait'], {pre: S => { give(S, 0, 'blink'); S.pos = [9, 11]; }}); pick(G, o => o.card === 'hop'); assert(/Move up to 3$/.test(G.req.prompt), 'nothing from a yellow tile: ' + G.req.prompt);
+pick(G, o => o.card === 'hop'); assert(/Blink Scroll for \+4/.test(G.req.prompt), G.req.prompt); pick(G, o => o.id !== 'yes'); assert(/Move up to 4$/.test(G.req.prompt), G.req.prompt); { const w = S.white[0]; pick(G, o => o.tile === 13); assert(S.white[0] === w + 1 && S.items[0].includes('blink'), 'a White Gem, and the Scroll stays'); }
+G = setup(['derby', 'gelf'], ['hop', 'soda', 'step', 'bait'], {pre: S => { give(S, 0, 'blink'); S.pos = [9, 11]; }}); pick(G, o => o.card === 'hop'); pick(G, o => o.id !== 'yes'); assert(/Move up to 3$/.test(G.req.prompt), 'nothing from a yellow tile: ' + G.req.prompt);
 G = setup(['derby', 'gelf'], ['hop', 'soda', 'step', 'bait'], {ed: 1, pre: S => { give(S, 0, 'blink'); }}); pick(G, o => o.card === 'hop'); assert(/Blink Scroll/.test(G.req.prompt), '1E still asks');
 // Transmogrifier: 4 White Gems on Flight; no Gem Action
 G = setup(['derby', 'gelf'], ['bait', 'soda', 'step', 'hop'], {pre: S => { give(S, 0, 'transmog'); const i = S.deck.indexOf('shockwave'); S.nest = ['gale', 'gale', 'charge'].map(c => S.deck.splice(S.deck.indexOf(c), 1)[0]); }}); S = G.S;
@@ -110,5 +110,35 @@ for (const [ed, w, can] of [[2, 3, false], [2, 4, true], [1, 3, true]]) {
   if (G.S.hacks.filter(h => h === 'lullaby').length !== 1) continue;
   pick(G, o => o.card === 'bait'); let n = 0; while (G.req.kind !== 'gem' && n++ < 20) G.answer(G.req.opts.length - 1);
   assert.equal(has(G, o => o.act === 'hack' && o.hack === 'lullaby'), can, `ed ${ed}, ${w} White Gems`);
+}
+// ---- the Item trial of December 2026 ----
+// Blink Scroll: reshuffle it for +4 Move (on top of the purple-tile bonus)
+G = setup(['derby', 'gelf'], ['hop', 'soda', 'step', 'bait'], {pre: S => { give(S, 0, 'blink'); S.pos = [11, 9]; }}); S = G.S;
+pick(G, o => o.card === 'hop'); pick(G, o => o.id === 'yes'); assert(/Move up to 8$/.test(G.req.prompt) && !S.items[0].includes('blink') && S.itemDeck.concat(S.market).includes('blink'), 'reshuffled for +4: ' + G.req.prompt);
+// Ruupart's Blade: +1 in either direction, or +5 by reshuffling it
+G = setup(['derby', 'gelf'], ['dart', 'soda', 'step', 'bait'], {pre: S => { give(S, 0, 'blade'); S.pos = [9, 12]; }}); S = G.S;
+pick(G, o => o.card === 'dart'); for (const d of [1, -1]) assert(has(G, o => o.dir === d && o.total === 2 && !o.blade) && has(G, o => o.dir === d && o.total === 6 && o.blade), 'Blade both ways: ' + G.req.opts.map(o => o.label).join(' | '));
+pick(G, o => o.dir === -1 && o.total === 6); assert(S.pos[1] === 6 && !S.items[0].includes('blade'));
+G = setup(['derby', 'gelf'], ['dart', 'soda', 'step', 'bait'], {ed: 1, pre: S => { give(S, 0, 'blade'); S.pos = [9, 12]; }}); pick(G, o => o.card === 'dart'); assert(!has(G, o => o.dir === -1 && o.total > 1), '1E Blade: away from center only');
+// VR Helmet: Teleport 4 when you gain it
+G = setup(['derby', 'gelf'], ['bait', 'soda', 'step', 'hop'], {pre: S => { S.ready[0] = 3; if (!S.market.includes('vr')) { S.itemDeck.splice(S.itemDeck.indexOf('vr'), 1); S.itemDeck.push(S.market[0]); S.market[0] = 'vr'; } }}); S = G.S;
+pick(G, o => o.card === 'bait'); { let n = 0; while (G.req.kind !== 'gem' && n++ < 20) G.answer(G.req.opts.length - 1); } pick(G, o => o.act === 'buy' && o.item === 'vr'); assert(/Teleport up to 4/.test(G.req.prompt), G.req.prompt);
+// Cool Backpack: after buying an Item, another Gem Action
+G = setup(['derby', 'gelf'], ['bait', 'soda', 'step', 'hop'], {pre: S => { give(S, 0, 'backpack'); S.gems[0] = 4; S.ready[0] = 4; S.pos[0] = 9; for (const it of ['vr']) { const i = S.market.indexOf(it); if (i >= 0) { S.market[i] = S.itemDeck.pop(); S.itemDeck.unshift(it); } } }}); S = G.S;
+pick(G, o => o.card === 'bait'); { let n = 0; while (G.req.kind !== 'gem' && n++ < 20) G.answer(G.req.opts.length - 1); }
+{ const it = S.market[0], n0 = S.items[0].length; pick(G, o => o.act === 'buy' && o.item === it); let n = 0; while (G.req.kind !== 'gem' && n++ < 8) G.answer(G.req.opts.length - 1);
+  assert(/Cool Backpack: you may use another Gem Action/.test(G.req.prompt) && S.items[0].length === n0 + 1 && S.cur === 0, 'a second Gem Action after buying: ' + G.req.prompt); assert(has(G, o => o.act === 'tp')); }
+// Transmogrifier: on Flight, 4 White Gems and a Gem Action; Thunderbox: Move 2 on Roost
+{ let fl = 0, flAct = 0, ro = 0, roMove = 0;
+  for (let seed = 1; seed < 40; seed++) {
+    const S = E.newState({wiz: ['bill', 'eve'], seed, first: 0, ed: 2}); S.log = []; for (const it of ['transmog', 'thunderbox']) give(S, 0, it); const G = new E.Game(S); let n = 0, r = seed;
+    while (!G.over && n++ < 500) {
+      r = (r * 1103515245 + 12345) & 0x7fffffff; if (/^Transmogrifier: you may use a Gem Action/.test(G.req.prompt)) { flAct++; assert(G.req.p === 0 && G.req.kind === 'gem'); } if (/^Move up to/.test(G.req.prompt) && G.req.p === 0 && /^Thunderbox:/.test((S.log[S.log.length - 1] || {}).m || '')) roMove++;
+      G.answer(r % G.req.opts.length);
+    }
+    fl += S.log.filter(e => e.m === 'Transmogrifier:').length; ro += S.log.filter((e, i) => e.m === 'Thunderbox:' && /^ROOST/.test((S.log.slice(0, i).reverse().find(x => /^(ROOST|FLIGHT)/.test(x.m)) || {}).m || '')).length;
+    assert.equal(E.checkState(S), null);
+  }
+  assert(fl > 3 && flAct > 0 && flAct <= fl, `Transmogrifier Gem Actions offered ${flAct} of ${fl} Flights`); assert(ro > 3 && roMove > 0, `Thunderbox moved on Roost ${roMove} of ${ro}`);
 }
 console.log('2nd Edition tests ok');

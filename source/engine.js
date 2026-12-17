@@ -68,13 +68,15 @@ const WIZ = {
 /* 2nd Edition: the cards whose text changed. A game uses them when S.ed === 2 (the default for new games). */
 const ED2 = {
   items: {
-    loom: 'After you MOVE, you may immediately BUMP 1. (Do not gain a White Gem.)',
-    thunderbox: 'On FLIGHT: BUMP 2.',
+    loom: 'After you MOVE, you may immediately BUMP 2. (Do not gain a White Gem.)',
+    thunderbox: 'On FLIGHT: BUMP 2. On ROOST: MOVE 2.',
+    blade: '+1 Bump. On BUMP: you may also reshuffle this to gain an additional +4.',
     skates: '+1 Move.',
-    cutlass: 'On BUMP: if the opponent lands on an End tile or Gem tile, the opponent depletes a Gem and discards a White Gem.',
-    backpack: 'When you ready a Gem from a green Gem tile, ready another Gem.',
-    transmog: 'On FLIGHT: gain 4 White Gems.',
-    blink: 'On MOVE from a purple tile: +1 Move, and gain a White Gem.',
+    cutlass: '+1 Bump. On BUMP: if the opponent lands on an End tile or Gem tile, the opponent depletes a Gem and discards a White Gem.',
+    backpack: 'When you ready a Gem from a green Gem tile, ready another Gem. After you buy an Item, you may use another Gem Action.',
+    transmog: 'On FLIGHT: gain 4 White Gems, and you may use a Gem Action.',
+    blink: 'On MOVE from a purple tile: +1 Move, and gain a White Gem. On MOVE: you may reshuffle this to gain +4 Move.',
+    vr: 'Immediately after you gain this, gain 2 White Gems and TELEPORT 4. On ROOST: gain 2 White Gems.',
   },
   hackCost: {lullaby: 4},
   hacks: {lullaby: 'The opponent may reveal and reshuffle a 2-Wing card from their hand. If they didn’t, gain a free Item.'},
@@ -164,7 +166,7 @@ function dropItem(S, p, it) { S.items[p].splice(S.items[p].indexOf(it), 1); S.it
 function* gainItem(S, p, it, from) {
   if (from) from.splice(from.indexOf(it), 1);
   S.items[p].push(it); log(S, `${nm(S, p)} gains ${ITEMS[it].n}.`);
-  if (it === 'vr') { gainWhite(S, p, 2); yield* teleport(S, p, 3); }
+  if (it === 'vr') { gainWhite(S, p, 2); yield* teleport(S, p, e2(S) ? 4 : 3); }
   if (isW(S, p, 'bunny') && S.items[p].length === 2 && !S.once[p]) { S.once[p] = 1; if (dep(S, p) > 0) pw(S, p); ready(S, p, 2); }
 }
 function* randomItem(S, p) {   // the top of the (shuffled) Item Deck
@@ -198,7 +200,7 @@ function* move(S, p, n, o = {}) {
   let blink = 0;
   const blink2 = e2(S) && has(S, p, 'blink') && tileColor(S.pos[p]) === 'P';   // 2E Blink Scroll: kept, and automatic
   if (blink2) blink = 1;
-  else if (!e2(S) && has(S, p, 'blink') && (yield* yn(S, p, 'Reshuffle Blink Scroll for +5 Move?', 'Use Blink Scroll'))) { dropItem(S, p, 'blink'); blink = 5; }
+  if (has(S, p, 'blink') && (yield* yn(S, p, `Reshuffle Blink Scroll for +${e2(S) ? 4 : 5} Move?`, 'Use Blink Scroll'))) { dropItem(S, p, 'blink'); blink += e2(S) ? 4 : 5; }   // (2E: on top of the purple-tile bonus, which this Move still gets)
   const from = S.pos[p], gen = Math.max(0, n + S.t.moveB + blink + (isW(S, p, 'may2') && S.t.phase === 'action' ? 1 : 0) + (e2(S) && has(S, p, 'skates') ? 1 : 0));
   const away = (S.power === 'leap' ? 1 : 0) + (has(S, p, 'skates') && !e2(S) ? 2 : 0), opts = [];
   for (let t = 0; t <= LAST; t++) { const d = t - from; if (!d || Math.abs(d) <= gen + (isAway(from, Math.sign(d)) ? away : 0)) opts.push({tile: t, label: d ? tileName(t) : 'Stay'}); }
@@ -206,7 +208,7 @@ function* move(S, p, n, o = {}) {
   S.pos[p] = c.tile; const moved = Math.abs(c.tile - from);
   if (moved) log(S, `${nm(S, p)} moves ${moved} to ${tileName(c.tile)}.`);
   if (moved && blink2) { log(S, 'Blink Scroll:'); gainWhite(S, p, 1); }
-  if (has(S, p, 'loom') && !o.noLoom && (yield* yn(S, p, 'Accursed Loom: Bump 1 now?', 'Bump 1'))) yield* bump(S, p, 1, e2(S) ? {noWhite: 1} : {});
+  if (has(S, p, 'loom') && !o.noLoom && (yield* yn(S, p, `Accursed Loom: Bump ${e2(S) ? 2 : 1} now?`, `Bump ${e2(S) ? 2 : 1}`))) yield* bump(S, p, e2(S) ? 2 : 1, e2(S) ? {noWhite: 1} : {});
   return moved;
 }
 function* bump(S, p, n, o = {}) {
@@ -228,11 +230,11 @@ function* bump(S, p, n, o = {}) {
   for (const d of dirs) {
     const aw = isAway(from, d);
     const bonus = (eve ? 2 : 0) + (isW(S, p, 'may2') && S.t.phase === 'action' && aw ? 2 : 0) + (S.power === 'charge' && aw ? 1 : 0) + (S.power === 'hop' ? S.items[1 - p].length : 0)
-      + (has(S, p, 'blade') && aw ? 1 : 0) + (has(S, p, 'cutlass') && !e2(S) && aw ? 1 : 0);
+      + (has(S, p, 'blade') && (aw || e2(S)) ? 1 : 0) + (has(S, p, 'cutlass') && (aw || e2(S)) ? 1 : 0);   // (2E: both are a flat +1, in either direction)
     const tries = [];
     for (const b of aw && baseAway !== base ? [base, baseAway] : [base]) {
       tries.push([b, 0, 0]); if (bonus > 0) tries.push([b + bonus, 1, 0]);
-      if (has(S, p, 'blade') && aw) { tries.push([b + 4, 0, 1]); if (bonus > 0) tries.push([b + bonus + 4, 1, 1]); }
+      if (has(S, p, 'blade') && (aw || e2(S))) { tries.push([b + 4, 0, 1]); if (bonus > 0) tries.push([b + bonus + 4, 1, 1]); }
     }
     for (const [total, useBonus, blade] of tries.sort((a, b) => a[2] - b[2] || a[0] - b[0])) {
       const dest = from + d * total, over = dest < 0 || dest > LAST, tile = clampT(dest), key = tile + (over ? '!' : '');
@@ -396,8 +398,8 @@ function* chooseHack(S, p, prompt, o) {
 }
 
 /* ---------- turn ---------- */
-function* gemPhase(S, p) {
-  S.t.phase = 'gem';
+function* gemPhase(S, p, extra) {   // extra: a bonus Gem Action from an Item (its prompt); it may come on the other player's turn
+  const phase0 = S.t.phase; S.t.phase = 'gem';
   const o = [], opp = 1 - p, near = k => !S.away[p] && !S.away[opp] && Math.abs(S.pos[p] - S.pos[opp]) <= k;
   if (S.ready[p] > 0 && !S.away[p] && !S.gelf[opp]) o.push({act: 'tp', label: 'Green Gem: Teleport 2'});
   if (dep(S, p) > 0 && !S.away[p] && isGemTile(S, S.pos[p])) o.push({act: 'ready', label: 'Ready a Gem (you’re on a Gem tile)'});
@@ -415,7 +417,7 @@ function* gemPhase(S, p) {
   if (isW(S, p, 'peebnup') && !e2(S) && near(6)) o.push({act: 'peeb', label: 'Peebnup: both players ready a Gem, then you ready another'});
   if (has(S, p, 'transmog') && !e2(S)) o.push({act: 'transmog', item: 'transmog', label: 'Transmogrifier: reshuffle it for 5 White Gems, then you may Hack'});
   o.push({act: 'pass', label: 'End Gem Phase'});
-  const c = yield* ask(S, p, 'gem', 'Gem Phase: choose one Gem Action', o);   // with nothing but "End Gem Phase" on offer, the phase is skipped
+  const c = yield* ask(S, p, 'gem', extra || 'Gem Phase: choose one Gem Action', o);   // with nothing but "End Gem Phase" on offer, the phase is skipped
   switch (c.act) {
     case 'tp': deplete(S, p, 1); yield* teleport(S, p, 2); break;
     case 'ready': ready(S, p, 1); if (e2(S) && has(S, p, 'backpack') && dep(S, p) > 0) { log(S, 'Cool Backpack:'); ready(S, p, 1); } break;
@@ -429,7 +431,9 @@ function* gemPhase(S, p) {
       if (isW(S, p, 'abragail')) {
         const k = yield* ask(S, p, 'pick', e2(S) ? 'Abragail: take a card from the Nest?' : 'Abragail: take a card from the Nest, or ready a Gem', cardOpts(S.nest, {zone: 'nest'}).concat(e2(S) ? [] : [{id: 'gem', label: 'Ready a Gem'}], {id: 'no', label: e2(S) ? 'No thanks' : 'Neither'}));
         if (k.card) { pw(S, p); S.nest.splice(S.nest.indexOf(k.card), 1); S.hand[p].push(k.card); know(S, p, k.card); log(S, `${nm(S, p)} takes ${ACTIONS[k.card].n} from the Nest.`); } else if (k.id === 'gem') { if (dep(S, p) > 0) pw(S, p); ready(S, p, 1); }
-      } break;
+      }
+      if (e2(S) && has(S, p, 'backpack') && S.winner == null) yield* gemPhase(S, p, 'Cool Backpack: you may use another Gem Action');
+      break;
     case 'hack': yield* doHack(S, p, c.hack); break;
     case 'bunny': { pw(S, p); deplete(S, p, 1); const k = yield* ask(S, p, 'card', 'Bunny: play which Action card?', cardOpts(playable(S, p), {zone: 'hand'}), {show: 1}); yield* playCard(S, p, k.card, 'shuffle'); break; }
     case 'mayhide': { pw(S, p); const h = S.hackDown[p].pop(); S.hackDeck.unshift(h); S.away[p] = true; log(S, `${nm(S, p)} takes her Wizard card off the bridge. She can’t be bumped or pounced.`); break; }
@@ -439,6 +443,7 @@ function* gemPhase(S, p) {
     case 'peeb': pw(S, p); ready(S, p, 1); ready(S, opp, 1); ready(S, p, 1); break;
     case 'transmog': dropItem(S, p, 'transmog'); gainWhite(S, p, 5); yield* chooseHack(S, p, 'Transmogrifier: play a Bridge Hack?', {reshuffle: 1}); break;
   }
+  if (extra) S.t.phase = phase0;
 }
 function* dragonCheck(S, p) {
   S.t.phase = 'dragon';
@@ -467,7 +472,7 @@ function* dragonCheck(S, p) {
     if (hadGelf) { S.gelf[q] = 0; S.gems[q]++; if (S.gelfR[q]) S.ready[q]++; log(S, `${nm(S, q)}’s Gem returns from the Dragon.`); ready(S, q, 1); }
     if (ev === 'flight') {
       if (isW(S, q, 'trevor') && dep(S, q) > 0) { pw(S, q); ready(S, q, 1); }
-      if (e2(S) && has(S, q, 'transmog')) { log(S, 'Transmogrifier:'); gainWhite(S, q, 4); }
+      if (e2(S) && has(S, q, 'transmog')) { log(S, 'Transmogrifier:'); gainWhite(S, q, 4); yield* gemPhase(S, q, 'Transmogrifier: you may use a Gem Action'); }
       if (e2(S) && has(S, q, 'thunderbox')) { log(S, 'Thunderbox:'); yield* bump(S, q, 2); }
       if (e2(S) && isW(S, q, 'robot')) { pw(S, q); yield* randomItem(S, q); }
       if (isW(S, q, 'gelf') && !hadGelf && S.gems[q] > 0) {
@@ -480,6 +485,7 @@ function* dragonCheck(S, p) {
       if (e2(S) && isW(S, q, 'robot') && S.items[q].length) { pw(S, q); const c = yield* ask(S, q, 'item', 'Robot Boy, on Roost: lose which Item?', S.items[q].map(it => ({item: it, own: 1, label: ITEMS[it].n})), {show: 1}); dropItem(S, q, c.item); }
       if (isW(S, q, 'derby')) { pw(S, q); yield* teleport(S, q, 2, {why: 'Derby, on Roost'}); }
       if (has(S, q, 'backpack') && !e2(S)) ready(S, q, 3);
+      if (e2(S) && has(S, q, 'thunderbox')) { log(S, 'Thunderbox:'); yield* move(S, q, 2); }
       if (has(S, q, 'vr')) gainWhite(S, q, 2);
       if (isW(S, q, 'lori') && S.deck.length) {
         const u = [...new Set(S.deck)].sort(); pw(S, q);
