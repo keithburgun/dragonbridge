@@ -198,6 +198,29 @@ table.st{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums} 
   #table{flex-wrap:nowrap;justify-content:center} .slot{min-width:0} .bar .items .cardb img{width:min(var(--mini),7.6cqw)}
   #mebar .who{display:none} .items .cardb{flex:0 1 auto;min-width:8px}   /* (room for your Items beside Undo, Log and Menu: they overlap when there are many) */
 }
+/* A phone held upright: the bridge stands on end down the left half (tile 1 at the top), and the opponent, the Wings, the
+   Nest, the Item Market and the Bridge Hacks stack in the right half. The prompt, your hand and your bar stay as they were.
+   The bridge is the same element turned a quarter turn, so tiles, tokens and their slides all turn with it; the things
+   that must stay upright (faces, labels) are turned back. */
+@container app (max-width:640px) and (orientation:portrait){
+  #main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto auto auto minmax(0,1fr) auto auto auto;column-gap:6px;row-gap:4px;overflow:hidden;
+    grid-template-areas:"goal goal" "br opp" "br wing" "br table" "prompt prompt" "hand hand" "me me"}
+  #goal{grid-area:goal} #oppbar{grid-area:opp;flex-wrap:wrap;row-gap:3px} #wingrow{grid-area:wing;justify-content:flex-start} #table{grid-area:table} #prompt{grid-area:prompt} #hand{grid-area:hand} #mebar{grid-area:me}
+  #main > #oppbar,#main > #wingrow,#main > #table{margin-inline:0 8px}
+  #app > *{--mini:min(12.6cqw,5.1cqh)} #wingrow{font-size:.78rem;gap:2px 8px;min-height:0} #wingrow .grp{flex-wrap:wrap;white-space:normal;row-gap:1px} #table .slot{padding:2px 4px}
+  #table{flex-direction:column;flex-wrap:nowrap;align-items:stretch;justify-content:flex-start;gap:4px;overflow-y:auto;min-height:0;flex:none} #table .slot{align-items:flex-start} #table .slot .cards{flex-wrap:wrap}
+  #oppbar .oppinfo{flex-basis:100%} #oppbar .who{flex:1 1 0}
+  #bridgewrap{grid-area:br;container-type:size;padding:0;margin:0 0 0 4px;min-height:0}
+  #bridgewrap > *{--L:min(100cqh,290cqw);--T:calc(var(--L)*.2254);--top:calc((100cqh - var(--L))/2);--tok:calc(var(--L)*.062);--dw:min(30cqw,100cqw - var(--T) - 14px)}   /* (sizes in here are measured against the bridge's own half) */
+  #bridge{position:absolute;left:0;top:var(--top);width:var(--L);transform-origin:0 0;--turn:translateX(var(--T)) rotate(90deg);transform:var(--turn)}
+  #bridge.shake{animation:shakev .5s}
+  .tile .tl{transform:translate(-50%,-50%) rotate(-90deg)} .zone{writing-mode:initial}
+  .tok img{transform:rotate(-90deg)} .tok.squash img{transform:scale(.8) rotate(-102deg)}
+  .tok .you,.tok.opp .you{left:calc(100% + 8px);top:50%;bottom:auto;transform:translate(-50%,-50%) rotate(-90deg)}
+  #dragon,#dragon.s1{left:calc(var(--T) + 8px);top:var(--top);bottom:auto;width:var(--dw);transform:none;translate:none}
+  #dragon.s1{top:auto;bottom:var(--top)} #dragon .dfly,#dragon.s1 .dfly{flex-direction:column} #dragon.s1 .dfly{flex-direction:column-reverse}
+}
+@keyframes shakev{10%,50%,90%{transform:var(--turn) translate(-5px,3px)}30%,70%{transform:var(--turn) translate(5px,-3px)}}
 @container app (max-height:560px){#app > *{--card:clamp(64px,19cqh,120px);--mini:clamp(30px,8.5cqh,56px)} #prompt{min-height:40px}}
 /* ---------- replays ---------- */
 .thlist{display:flex;flex-direction:column;gap:10px;max-height:min(60vh,520px);overflow-y:auto;text-align:left;padding-right:4px} .thlist h3{margin:.4em 0 0;font:700 .8rem/1 var(--caps);letter-spacing:.08em;text-transform:uppercase;color:var(--gold)}
