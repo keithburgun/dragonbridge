@@ -20,7 +20,7 @@ const ACTIONS = {
   gale:      {n: 'Gale',        w: 1, bump: 1, t: 'Choose a direction. BUMP 2, then TELEPORT 1 in that direction (teleport is optional).', pw: 'Needs 10 Wings for Flight.'},
   bait:      {n: 'Bait',        w: 3, t: 'You may take a card from the Nest. Can’t take Insight.', pw: 'When placed as the new power: the current player depletes 2 Gems.'},
   insight:   {n: 'Insight',     w: 1, t: 'Reveal the opponent’s hand. Take a card from them or from the Nest. If you have exactly 1 ready Gem, ready a Gem.', pw: 'If you ready a Gem while not on a Gem tile, the opponent depletes a Gem.'},
-  hop:       {n: 'Hop',         w: 0, move: 1, t: 'MOVE 3.', pw: '+1 Bump for each Item owned by the opponent.'},
+  hop:       {n: 'Hop',         w: 1, move: 1, t: 'MOVE 3.', pw: '+1 Bump for each Item owned by the opponent.'},
   leap:      {n: 'Leap',        w: 1, move: 1, t: 'MOVE 2. You may deplete a Gem to TELEPORT 2.', pw: '+1 Move away from center.'},
   shockwave: {n: 'Shockwave',   w: 1, bump: 1, t: 'BUMP 2. Opponent shuffles a MOVE Action card into the deck, or reveals a hand with none.', pw: 'All yellow tiles are Gem tiles.'},
   checkmate: {n: 'Checkmate',   w: 2, move: 1, bump: 1, t: 'MOVE 2. Deplete a Gem to BUMP 3.', pw: 'Needs 11 Wings for Flight.'},
