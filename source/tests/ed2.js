@@ -141,4 +141,16 @@ pick(G, o => o.card === 'bait'); { let n = 0; while (G.req.kind !== 'gem' && n++
   }
   assert(fl > 3 && flAct > 0 && flAct <= fl, `Transmogrifier Gem Actions offered ${flAct} of ${fl} Flights`); assert(ro > 3 && roMove > 0, `Thunderbox moved on Roost ${roMove} of ${ro}`);
 }
+// The Brickroad Rule: a new Nest (the start of the game, and after a Flight) begins with the top card of the deck in it
+for (const ed of [1, 2]) {
+  const S0 = E.newState({wiz: ['bill', 'eve'], seed: 7, ed}); assert.equal(S0.nest.length, 0, 'off by default');
+  let flights = 0;
+  for (let seed = 1; seed < 25; seed++) {
+    const S = E.newState({wiz: ['bill', 'eve'], seed, ed, brick: true}); assert(S.nest.length === 1 && S.hand[0].length === 4 && S.hand[1].length === 4 && E.checkState(S) == null, 'one card in the Nest at the start');
+    const G = new E.Game(S); let n = 0, r = seed;
+    while (!G.over && n++ < 500) { r = (r * 1103515245 + 12345) & 0x7fffffff; const f = S.flights; G.answer(r % G.req.opts.length); if (S.flights > f && S.deck.length + S.nest.length > 0 && S.winner == null) { flights++; assert(S.log.some(e => /^Brickroad Rule/.test(e.m)), 'logged'); } assert(S.nest.length > 0 || S.deck.length === 0 || S.winner != null || S.inPlay.length > 0, 'the Nest is never left empty'); }
+    assert.equal(E.checkState(S), null);
+  }
+  assert(flights > 3, 'Flights seen: ' + flights);
+}
 console.log('2nd Edition tests ok');

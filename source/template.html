@@ -326,7 +326,7 @@ const cardImg = (kind, id) => im(kind === 'wiz' ? 'wz_' + id : kind === 'item' ?
 const todayKey = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 
 /* ---------- profile (saved in this browser) ---------- */
-const DEF = {opt: {mview: false, ed2: true, speed: 1, sound: true, vol: 0.7, oneTap: false, tips: false, wiz: 'derby', opp: 'random', level: 'normal', mode: 'versus'}, st: {}, wz: {}, ach: {}, rk: {}, daily: {}, pz2: {}, trophies: 0, tutDone: false, seen: {}};
+const DEF = {opt: {mview: false, ed2: true, brick: false, speed: 1, sound: true, vol: 0.7, oneTap: false, tips: false, wiz: 'derby', opp: 'random', level: 'normal', mode: 'versus'}, st: {}, wz: {}, ach: {}, rk: {}, daily: {}, pz2: {}, trophies: 0, tutDone: false, seen: {}};
 let P = clone(DEF), MEM = {};
 const store = {get(k) { try { return localStorage.getItem(k); } catch (e) { return MEM[k] || null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { MEM[k] = v; } }, del(k) { try { localStorage.removeItem(k); } catch (e) {} delete MEM[k]; }};
 /* Ranked keeps one rating per Wizard, plus one for playing Random: P.rk[wizard id or 'random'] = {elo, best, g}.
@@ -412,7 +412,7 @@ function namesFor(wiz) { const a = WIZ[wiz[0]].s, b = WIZ[wiz[1]].s; return a ==
 function startMatch(cfg) {
   let G;
   if (cfg.puzzle) { G = Game.resume(cfg.puzzle.snap, [], []); }
-  else { const S = newState({wiz: cfg.wiz, seed: cfg.seed, first: cfg.first, names: namesFor(cfg.wiz), ed: cfg.ed === 1 ? 1 : 2}); G = new Game(S); }
+  else { const S = newState({wiz: cfg.wiz, seed: cfg.seed, first: cfg.first, names: namesFor(cfg.wiz), ed: cfg.ed === 1 ? 1 : 2, brick: cfg.brick != null ? !!cfg.brick : !!P.opt.brick && !cfg.tutorial}); G = new Game(S); }
   M = {G, cfg, busy: !cfg.puzzle, fresh: true, id: Date.now()}; M.rec = rpStart(G, cfg); resetStage();   // (nothing can be chosen until the opening has played)
   $('#ticker').textContent = ''; show('game'); closeOv();
   const ge = $('#goal'); ge.hidden = !cfg.puzzle;
@@ -956,6 +956,7 @@ function optionsSheet() {
   openOv(`<h2>Options</h2>
     <div class="row"><b>CPU animation</b><span class="seg">${[[1.6, 'Slow'], [1, 'Normal'], [.5, 'Fast'], [0, 'Instant']].map(([v, l]) => `<button class="btn sm" data-a="setspeed" data-v="${v}" aria-pressed="${o.speed === v}">${l}</button>`).join('')}</span></div>
     <label class="row" style="gap:6px"><input type="checkbox" id="opt-ed2o" data-t="ed2" ${o.ed2 ? 'checked' : ''}> <b>2nd Edition rules</b> <span class="lbl">for new matches; a match in progress keeps its edition</span></label>
+    <label class="row" style="gap:6px" title="Start each new Nest with a random card added to it."><input type="checkbox" id="opt-brick" data-t="brick" ${o.brick ? 'checked' : ''}> <b>Brickroad Rule</b> <span class="lbl">Start each new Nest with a random card added to it.</span></label>
     <label class="row" style="gap:6px"><input type="checkbox" id="opt-mview" data-t="mview" ${o.mview ? 'checked' : ''}> <b>Mobile View</b> <span class="lbl">play in a phone-shaped portrait layout</span></label>
     <div class="row"><b>Sound</b><button class="btn sm" data-a="mute" id="mutebtn" aria-pressed="${!o.sound}">${o.sound ? '🔊 On' : '🔇 Muted'}</button>
       <label class="row volrow${o.sound ? '' : ' off'}" style="gap:8px">Volume <input type="range" id="opt-vol" min="0" max="100" step="5" value="${Math.round(100 * (o.vol ?? 0.7))}" aria-label="Volume"><span id="volpct" class="lbl">${Math.round(100 * (o.vol ?? 0.7))}%</span></label></div>

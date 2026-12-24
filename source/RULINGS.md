@@ -66,3 +66,7 @@ New matches use the 2nd Edition cards unless "2nd Edition rules" is unticked on 
 **Undo**
 - Undo takes back your own choices in the current turn, one at a time.
 - It stops at anything that showed hidden information or involved the other player: a card drawn, a revealed hand (Insight, Shockwave), a choice the opponent made (Shockwave, Bill, Lori, chip tune lullaby), a random card or Item, a new Hack or Market card turned up, a Roost or Flight. Choices made after such a moment can still be taken back, down to that moment.
+
+## The Brickroad Rule (optional)
+
+Off by default; turned on in Options, for new matches. Every new Nest starts with the top card of the Action Deck in it: at the start of the game (after both hands are dealt) and right after a Flight (after the Nest is shuffled back and the new Dragon Power is set). A Roost already does this in the standard rules. The card's Wings count toward the next Flight as usual. It is not used in puzzles or the tutorial; online, the host's setting applies.

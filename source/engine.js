@@ -459,6 +459,7 @@ function* dragonCheck(S, p) {
     if (S.power) S.deck.push(S.power);
     S.power = last; S.deck.push(...S.nest); S.nest = []; shuffle(S, S.deck); S.dragon = 1 - S.dragon; S.flights++;
     log(S, `FLIGHT! ${w} Wings. The Dragon flies to the ${S.dragon ? 'right' : 'left'} end. New Dragon Power: ${ACTIONS[last].n}${ACTIONS[last].pw ? ' — ' + ACTIONS[last].pw : ' (no power)'}`);
+    brickroad(S);
     if (last === 'bait') deplete(S, p, 2);
   } else if (S.nest.length >= 7) {
     ev = 'roost'; S.deck.push(...S.nest); S.nest = []; shuffle(S, S.deck); if (S.deck.length) S.nest.push(S.deck.pop());
@@ -547,6 +548,8 @@ function* play(S) {
 }
 
 /* ---------- setup ---------- */
+/* The Brickroad Rule (an option): every new Nest starts with the top card of the deck in it. A Roost already does this. */
+function brickroad(S) { if (!S.brick || S.nest.length || !S.deck.length) return; const c = S.deck.pop(); S.nest.push(c); log(S, `Brickroad Rule: ${ACTIONS[c].n} starts the new Nest.`); }
 function newState(o = {}) {
   const S = {ed: o.ed === 1 ? 1 : 2, started: 0, seed: (o.seed != null ? o.seed : Math.floor(Math.random() * 2 ** 31)) | 0, turn: 0, cur: 0, dragon: 0, power: null, flights: 0,
     deck: DECK.slice(), nest: [], hand: [[], []], pos: [9, 11], wiz: (o.wiz || ['derby', 'eve']).slice(), ready: [1, 1], gems: [3, 3], aside: [0, 0],
@@ -559,6 +562,7 @@ function newState(o = {}) {
   for (let i = 0; i < 3; i++) { S.market.push(S.itemDeck.pop()); S.hacks.push(S.hackDeck.pop()); }
   for (let p = 0; p < 2; p++) { if (S.wiz[p] === 'omar') S.gems[p] = 2; for (let i = 0; i < 4; i++) S.hand[p].push(S.deck.pop()); }
   log(S, `${nm(S, first)} goes first and starts on the Dragon’s side of the center.`);
+  if (o.brick) { S.brick = 1; brickroad(S); }
   return S;
 }
 
