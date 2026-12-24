@@ -208,7 +208,7 @@ table.st{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums} 
   #goal{grid-area:goal} #oppbar{grid-area:opp;flex-wrap:wrap;row-gap:3px} #wingrow{grid-area:wing;justify-content:flex-start} #table{grid-area:table} #prompt{grid-area:prompt} #hand{grid-area:hand} #mebar{grid-area:me}
   #main > #oppbar,#main > #wingrow,#main > #table{margin-inline:0 8px}
   #app > *{--mini:min(12.6cqw,5.1cqh)} #wingrow{font-size:.78rem;gap:2px 8px;min-height:0} #wingrow .grp{flex-wrap:wrap;white-space:normal;row-gap:1px} #table .slot{padding:2px 4px}
-  #table{flex-direction:column;flex-wrap:nowrap;align-items:stretch;justify-content:flex-start;gap:4px;overflow-y:auto;min-height:0;flex:none} #table .slot{align-items:flex-start} #table .slot .cards{flex-wrap:wrap}
+  #table{flex-direction:column;flex-wrap:nowrap;align-items:stretch;justify-content:flex-start;gap:4px;overflow-y:auto;min-height:0;flex:none} #table .slot{align-items:flex-start} #table .slot .cards{flex-wrap:wrap} .nest .cards{padding-left:calc(var(--mini)*.45)} .nest .cards .cardb:first-child{margin-left:calc(var(--mini)*-.45)}
   #oppbar .oppinfo{flex-basis:100%} #oppbar .who{flex:1 1 0}
   #bridgewrap{grid-area:br;container-type:size;padding:0;margin:0 0 0 4px;min-height:0}
   #bridgewrap > *{--L:min(100cqh,290cqw);--T:calc(var(--L)*.2254);--top:calc((100cqh - var(--L))/2);--tok:calc(var(--L)*.062);--dw:min(30cqw,100cqw - var(--T) - 14px)}   /* (sizes in here are measured against the bridge's own half) */
@@ -559,17 +559,17 @@ function render() {
   }
   M.fresh = false;
   // table
-  const w = wings(S), need = flightNeed(S);
+  const nestN = S.nest.length + S.inPlay.length, w = wings(S) + S.inPlay.reduce((a, c) => a + ACTIONS[c].w, 0), need = flightNeed(S);   // (the card being played is shown in the Nest, so it is counted there too)
   const fkn = {}, fk = (z, id) => { const k = z + ':' + id; fkn[k] = (fkn[k] || 0) + 1; return `data-fk="${k}:${fkn[k]}"`; };   // each card's identity from one drawing to the next, so it can be seen to move (flip, below)
   const cardB = (kind, id, extra = '') => `<button class="cardb" data-a="zoom${kind}" data-id="${id}" data-peek="${kind === 'item' ? 'it_' : kind === 'hack' ? 'hk_' : ''}${id}" ${extra} aria-label="${esc((kind === 'item' ? ITEMS : kind === 'hack' ? HACKS : ACTIONS)[id].n)}"><img src="${cardImg(kind, id)}" alt=""></button>`;
   const opt = (pred) => { const s = strip.find(x => pred(x.o)); return s ? `data-ci="${s.i}"` : ''; };
   const flip0 = flipBefore();
   $('#dpower').innerHTML = S.power ? cardB('card', S.power, fk('p', S.power)) : '';
-  let wr = '<span class="wings" role="img" aria-label="' + w + ' of ' + need + ' Wings">', rr = '<span class="wings" role="img" aria-label="' + S.nest.length + ' of 7 cards">';
+  let wr = '<span class="wings" role="img" aria-label="' + w + ' of ' + need + ' Wings">', rr = '<span class="wings" role="img" aria-label="' + nestN + ' of 7 cards">';
   for (let k = 0; k < Math.max(need, w); k++) wr += `<img class="wing${k < w ? '' : ' off'}" src="${im('icon_wing')}" alt="">`;
-  for (let k = 0; k < 7; k++) rr += `<span class="pip${k < S.nest.length ? '' : ' off'}"></span>`;
+  for (let k = 0; k < Math.max(7, nestN); k++) rr += `<span class="pip${k < nestN ? '' : ' off'}"></span>`;
   $('#wingrow').innerHTML = `<span class="grp${w >= need - 2 ? ' hot' : ''}">${wr}</span><span><b class="n">${w}/${need}</b> Wings to Flight</span></span>`
-    + `<span class="grp${S.nest.length >= 6 ? ' hot' : ''}">${rr}</span><span><b class="n">${S.nest.length}/7</b> cards to Roost</span></span>`
+    + `<span class="grp${nestN >= 6 ? ' hot' : ''}">${rr}</span><span><b class="n">${nestN}/7</b> cards to Roost</span></span>`
     + (S.power ? `<span class="lbl">Dragon Power: <b>${esc(ACTIONS[S.power].n)}</b>${ACTIONS[S.power].pw ? ' · ' + esc(ACTIONS[S.power].pw) : ' (no effect)'}</span>` : '');
   $('#table').innerHTML = `
     <div class="slot nest"><h4>Dragon Nest</h4><div class="cards">${S.nest.map(c => cardB('card', c, opt(o => o.zone === 'nest' && o.card === c) + ' ' + fk('n', c))).join('') + S.inPlay.map(c => cardB('card', c, fk('n', c)).replace('class="cardb"', 'class="cardb inplay"')).join('') || '<div class="empty">empty</div>'}</div>
