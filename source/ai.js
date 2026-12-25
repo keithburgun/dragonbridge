@@ -8,12 +8,16 @@
    Easy plays out a handful of random lines and sometimes just picks at random.
    Normal and Hard judge a position with hand-set weights (evalS); Expert uses one fitted to the CPU's own games (evalNet).
    Expert also counts cards (engine.js: Belief) and, instead of guessing a few hands for the other player, works out their
-   best reply with each kind of card and averages over every hand they could hold (replyTable). It never looks at a hand. */
+   best reply with each kind of card and averages over every hand they could hold (replyTable). It never looks at a hand.
+   Trevor (Expert): on a turn when he could play his medley, `med` replaces the settings above: many more lines, twice as
+   many of them checked against the reply, each judged over `redraw` guesses at the three cards he would draw afterwards.
+   Against him, `medchk` hands drawn from the card count are searched for a medley in reply to the line about to be chosen.
+   (tests/wiz_arena.js measures one Wizard against the rest.) */
 const LEVELS = {
   easy:   {sample: 10, blunder: 0.3, noise: 14},
   normal: {own: 250,  top: 0,  dets: 0, opp: 0,   blunder: 0.05, noise: 5},
   hard:   {own: 900,  top: 5,  dets: 2, opp: 220, blunder: 0,    noise: 0},
-  expert: {own: 2000, top: 8,  dets: 3, opp: 500, blunder: 0,    noise: 0, net: true, count: true, table: true},
+  expert: {own: 2000, top: 8,  dets: 3, opp: 500, blunder: 0,    noise: 0, net: true, count: true, table: true, med: {own: 8000, redraw: 4, top: 16}, medchk: 2},
 };
 // Experiments: AIX='{"base":"hard","w":{"tile":3}}' defines a level "x" (tests/arena.js x v2:hard 100).
 if (typeof process !== 'undefined' && process.env && process.env.AIX) { const j = JSON.parse(process.env.AIX); LEVELS.x = Object.assign({}, LEVELS[j.base || 'hard'], j); }
@@ -24,7 +28,7 @@ function selfReach(S, p) {
   const mb = S.t && S.cur === p ? 0 : 0, extra = (has(S, p, 'skates') ? (e2(S) ? 1 : 2) : 0) + (S.power === 'leap' ? 1 : 0) + (has(S, p, 'blink') ? (e2(S) ? 4 + (tileColor(S.pos[p]) === 'P' ? 1 : 0) : 5) : 0)
     + (isW(S, p, 'abragail') && (e2(S) ? rdy >= 2 : rdy === 1 || rdy === 2) ? 1 : 0) + (isW(S, p, 'may2') ? 1 : 0);
   const robot1 = isW(S, p, 'robot') && !e2(S), tpn = k => tp * Math.max(0, k + tpBonus(S, p));
-  const one = c => c === 'hop' ? (robot1 ? 1 : 3) + extra : c === 'leap' ? (robot1 ? 1 : 2) + extra + (rdy > 0 ? tpn(2) : 0) : ACTIONS[c].move ? (robot1 ? 1 : 2) + extra : c === 'gale' ? tpn(1) : 0;
+  const one = (c, g = rdy) => c === 'hop' ? (robot1 ? 1 : 3) + extra : c === 'leap' ? (robot1 ? 1 : 2) + extra + (g > 0 ? tpn(2) : 0) : ACTIONS[c].move ? (robot1 ? 1 : 2) + extra : c === 'gale' ? tpn(1) : 0;
   let best = 0, gemUsed = false;
   for (const c of h) { const v = one(c); if (v > best) { best = v; gemUsed = c === 'leap' && rdy > 0; } }
   if (h.includes('step')) { let b2 = 0, g2 = false; h.forEach(c => { if (c !== 'step') { const v = one(c); if (v > b2) { b2 = v; g2 = c === 'leap' && rdy > 0; } } }); if (tpn(1) + b2 > best) { best = tpn(1) + b2; gemUsed = g2; } }
@@ -33,6 +37,11 @@ function selfReach(S, p) {
   if (S.hacks.includes('wyrm') && S.white[p] >= hackCost(S, p, 'wyrm')) gem = 99;
   if (isW(S, p, 'venice')) best += tpn(1);
   if (isW(S, p, 'bunny') && rdy > 0) gem = Math.max(gem, 3);
+  if (isW(S, p, 'trevor') && rdy >= 2) {   // his medley: three cards in a row (Step is a free extra), for two Gems
+    const g = rdy - 2, v = h.filter(c => c !== 'step').map(c => one(c, g)).sort((a, b) => b - a), med = (h.includes('step') ? tpn(1) : 0) + (v[0] || 0) + (v[1] || 0) + (v[2] || 0);
+    let gm = g - (g > 0 && h.includes('leap') ? 1 : 0) > 0 ? tpn(2) : 0; if (gem > tpn(2)) gm = gem;   // (a Hack that carries him further costs no Gems)
+    return Math.max(best + gem, med + gm);
+  }
   return best + gem;
 }
 const dragDist = (S, p) => S.dragon === 0 ? S.pos[p] : LAST - S.pos[p];   // 0 = the tile next to the Dragon, 20 = far end
@@ -148,11 +157,12 @@ function searchTurn(snap, decs, me, det, turns, ctx, sigs, tr = [0, 0]) {
   let best = null, none = null;
   if (ctx.only && !mine && q.kind === 'card' && q.main) {   // the other player's Action Phase, held to one kind of card
     let any = false; ctx.n = Math.max(ctx.n, 1);
-    for (let i = 0; i < n; i++) if (q.opts[i].card === ctx.only) { any = true; ctx.n--; const c = searchTurn(snap, decs.concat(i), me, det, turns, ctx, s2, tr); if (!best || c.v < best.v) best = c; break; }
+    for (let i = 0; i < n; i++) if (ctx.only === '#trevor' ? q.opts[i].id === 'trevor' : q.opts[i].card === ctx.only) { any = true; ctx.n--; const c = searchTurn(snap, decs.concat(i), me, det, turns, ctx, s2, tr); if (!best || c.v < best.v) best = c; break; }
     return any ? best : {v: Infinity, none: true};
   }
   const walk = mine && q.kind === 'tile' && q.who === me;   // me choosing where I go myself
   const tryOpt = i => {
+    if (ctx.nomed && mine && q.opts[i].id === 'trevor') return;
     ctx.n--; let t2 = tr; if (walk) { const d = q.opts[i].tile - r.S.pos[me]; if (d) t2 = d > 0 ? [tr[0] + d, tr[1]] : [tr[0], tr[1] - d]; }
     const c = searchTurn(snap, decs.concat(i), me, det, turns, ctx, s2, t2); if (c.none) { none = c; return; } if (!best || (mine ? c.v > best.v : c.v < best.v)) best = c;
   };
@@ -160,7 +170,10 @@ function searchTurn(snap, decs, me, det, turns, ctx, sigs, tr = [0, 0]) {
   if (ctx.n <= 0) tryOpt(Math.floor(Math.random() * n));   // out of budget: play on along one line
   else {   // share what is left of the budget evenly between the options, so that none goes unexamined
     let left = ctx.n;
-    for (let i = 0; i < n && !won(); i++) { const share = Math.max(1, Math.floor(left / (n - i))); ctx.n = share; tryOpt(i); left -= share - ctx.n; }
+    // (Trevor's medley, up to three cards in a row, is far the bushiest option: it is looked at last and gets half of what there is)
+    const med = q.kind === 'card' && q.main && n > 1 && q.opts[n - 1].id === 'trevor';
+    const each = med ? Math.floor(left / (2 * (n - 1))) : 0;
+    for (let i = 0; i < n && !won(); i++) { const share = Math.max(1, med && i < n - 1 ? each : Math.floor(left / (n - i))); ctx.n = share; tryOpt(i); left -= share - ctx.n; }
     ctx.n = left;
   }
   return best || none;
@@ -182,6 +195,19 @@ function replyTable(G, lf, me, det, L, seeds) {
   }
   let bel = det.bel, e = bel ? bel.expect(pool, hid.length, k, vals) : null;
   if (e == null) { bel = new Belief(S, me); e = bel.expect(pool, hid.length, k, vals); }
+  if (e != null && L.medchk && isW(S, o, 'trevor') && S.ready[o] >= 2 && S.cur === o) lf.medley = () => {
+    // Trevor may answer with a medley of up to three cards, which no single card stands for: for a few hands drawn from
+    // the count, see whether the medley does better for him than his best single card. Returns the average gain to him
+    // (zero or less for me). It is a costly look, so aiChoose asks for it only for the line it is about to settle on.
+    const K = L.medchk; let corr = 0, top = -Infinity; for (const v of vals) if (v !== Infinity && v > top) top = v;
+    for (let j = 0; j < K; j++) {
+      const d3 = {me, pts: Object.assign({}, det.pts), bel: det.bel}; d3.pts[at] = seeds[(j * 5 + 2) % seeds.length] ^ 0x5bd1e995;
+      const r3 = probe(G.snap, lf.decs, 2, d3); if (!r3.req) continue;
+      let m = Infinity; for (const c of r3.S.hand[o]) { const v = vals[CARD_IX[c]]; if (v < m) m = v; } if (m === Infinity) m = top;
+      const x = searchTurn(G.snap, lf.decs, me, d3, 2, {n: L.opp * 4, only: '#trevor'}, []); if (!x.none && x.v < m) corr += x.v - m;
+    }
+    return corr / K;
+  };
   if (e != null) { const pr = bel.marginals(pool, hid.length); if (pr) lf.reply = {vals, pr: pr.map((x, c) => k[c] > 0 ? 1 : x), counted: bel === det.bel}; }   // (kept for explaining the choice)
   return e;
 }
@@ -191,6 +217,8 @@ function replyTable(G, lf, me, det, L, seeds) {
    with the replay ("Bot's Thought Process"). They describe what the search actually found; nothing is made up after. */
 function stepText(q, i) {
   const o = q.opts[i], l = o.label || '';
+  if (o.id === 'trevor') return 'play a medley of up to three cards for 2 Gems';
+  if (o.id === 'no' && /^Trevor: play Action/.test(q.prompt)) return 'stop the medley there';
   if (q.kind === 'card' && o.card) return (q.main ? 'play ' : 'then play ') + ACTIONS[o.card].n;
   if (q.kind === 'tile') return l === 'Stay' ? 'stay put' : q.verb === 'bump' ? l.charAt(0).toLowerCase() + l.slice(1) : (q.verb || 'go') + ' to ' + l;
   if (o.item) return 'buy ' + ITEMS[o.item].n; if (o.hack) return 'use ' + HACKS[o.hack].n; if (o.card) return 'choose ' + ACTIONS[o.card].n;
@@ -210,6 +238,7 @@ function explain(G, L, me, at, best, others, nWays, nDeep, mine, det) {
   if (best.S.winner === me) return `I can win right now: ${plan}. ${best.S.reason === 'escape' ? 'That walks me off the Exit end of the bridge.' : 'That leaves you to the Dragon.'}`;
   out.push(mine ? `My plan this turn: ${plan}.` : `Answering on your turn, I ${plan}.`);
   out.push(`I looked at ${nWays} way${nWays === 1 ? '' : 's'} to play it` + (nDeep ? `, then at your best reply to the ${nDeep} most promising.` : '.'));
+  if (best.redraws > 1) out.push(`With a medley on offer I judged each line over ${best.redraws} different guesses at the cards I would draw afterwards.`);
   const v = val(best);
   if (v <= -9e5) out.push('Every line I can find loses; this one at least makes you find the right play.');
   else if (v < -1e5) out.push('I think I am in real trouble: if you hold the right card you can finish me next turn. This line leaves you the fewest ways to do it.');
@@ -277,8 +306,15 @@ function sampleChoose(G, L) {   // Easy
   }
   return bi;
 }
+// The line of play `lf` again, from decision `at`, with the hidden cards guessed afresh (det): null if the choices on
+// offer along the way are no longer the same ones.
+function replayLine(snap, lf, at, det, me) {
+  for (let c = at; c < lf.decs.length; c++) { const r = probe(snap, lf.decs.slice(0, c), 1, det); if (!r.req || sigOf(r.req) !== lf.sigs[c - at]) return null; }
+  const r = probe(snap, lf.decs, 1, det); if (r.req) return null;
+  return {v: EV(r.S, me), decs: lf.decs, sigs: lf.sigs, S: r.S};
+}
 function aiChoose(G, level) {
-  const q = G.req, me = q.p, n = q.opts.length, L = LEVELS[level] || LEVELS.normal;
+  const q = G.req, me = q.p, n = q.opts.length; let L = LEVELS[level] || LEVELS.normal;
   if (n === 1) return 0;
   // A careless pick (of a card, a target, a Gem Action: not of where it walks on its own turn), and never a step of
   // its own toward the Dragon's Threatened tiles. It is not careless enough to pass up a win it can see this turn.
@@ -301,7 +337,11 @@ function aiChoose(G, level) {
   }
   const mine = G.S.cur === me, det = {me, pts: {}, bel: L.count && G.track ? G.track()[me] : null};   // (bel: what it has worked out about the hidden hand by counting cards)
   if (!q.noDet) det.pts[at] = Math.floor(Math.random() * 2 ** 31);
-  const ctx = {n: L.own, leaves: []};
+  // Trevor, able to play a medley of three cards this turn: there are far more lines to look at, and three cards to draw
+  // afterwards instead of one, so he looks harder (L.med) and judges each line over several guesses at what he will draw.
+  const L0 = L, medley = L0.med && isW(G.S, me, 'trevor') && mine && G.S.ready[me] >= 2 && q.kind === 'card' && q.main;
+  if (medley) L = Object.assign({}, L0, L0.med);
+  const ctx = {n: L.own, leaves: [], nomed: L.nomed}, redraw = medley && L.table && det.pts[at] != null ? L.redraw || 1 : 1;
   const gone = mine && !G.S.away[me] && !G.snap.away[me] ? G.S.pos[me] - G.snap.pos[me] : 0;   // how far it has already gone this turn
   let best = searchTurn(G.snap, G.decs, me, det, 1, ctx, [], gone > 0 ? [gone, 0] : [0, -gone]);
   if (blunder && best.S.winner !== me) return slip(careless());
@@ -316,10 +356,19 @@ function aiChoose(G, level) {
     for (const lf of ctx.leaves.slice().sort((a, b) => b.v - a.v)) { const k = stateKey(lf.S); if (seen.has(k)) continue; seen.add(k); cand.push(lf); if (cand.length >= L.top * 3) break; }
     let done = 0, top = null;
     const seeds = Array.from({length: Math.max(L.dets, CARD_IDS.length)}, () => Math.floor(Math.random() * 2 ** 31));   // the same guesses at the hidden cards for every candidate
-    for (const lf of cand) {
-      if (done >= L.top && !(top.v2 < -1e5 && done < L.top * 3)) break;
-      done++;
-      const tv = lf.S.winner == null && L.table && mine ? replyTable(G, lf, me, det, L, seeds) : null;
+    const mixOf = () => L.mix != null ? L.mix : 0.85;
+    const judge = lf => {
+      let tv = lf.S.winner == null && L.table && mine ? replyTable(G, lf, me, det, L, seeds) : null;
+      if (tv != null && redraw > 1) {   // the same line with other cards drawn at the end of it
+        const mix = L.mix != null ? L.mix : 0.85, cl = v => Math.max(-1e4, Math.min(1e4, v)); let sum = mix * tv + (1 - mix) * cl(lf.v), k = 1;
+        for (let j = 1; j < redraw; j++) {
+          const dj = {me, pts: Object.assign({}, det.pts), bel: det.bel}; dj.pts[at] = seeds[j] ^ 0x2545f491;
+          const lj = replayLine(G.snap, lf, at, dj, me); if (!lj) continue;
+          if (lj.S.winner != null) { sum += lj.v; k++; continue; }
+          const t2 = replyTable(G, lj, me, dj, L, seeds); if (t2 != null) { sum += mix * t2 + (1 - mix) * cl(lj.v); k++; }
+        }
+        lf.v2 = sum / k; lf.redraws = k;
+      } else
       if (lf.S.winner != null) { lf.v2 = lf.v; } else if (tv != null) { const mix = L.mix != null ? L.mix : 0.85; lf.v2 = mix * tv + (1 - mix) * Math.max(-1e4, Math.min(1e4, lf.v)); } else {
         let sum = 0;
         for (let d = 0; d < L.dets; d++) {
@@ -328,7 +377,14 @@ function aiChoose(G, level) {
         }
         const mix = L.mix != null ? L.mix : 0.85; lf.v2 = mix * sum / L.dets + (1 - mix) * Math.max(-1e4, Math.min(1e4, lf.v));
       }
-      if (!top || lf.v2 > top.v2) top = lf;
+    };
+    let looks = 0;
+    for (;;) {
+      while (done < cand.length && (done < L.top || top.v2 < -1e5 && done < L.top * 3)) { const lf = cand[done++]; judge(lf); if (!top || lf.v2 > top.v2) top = lf; }
+      if (!top || !top.medley || looks >= 3) break;   // (three such looks at most: they are slow)
+      // the line it would settle on: now the costly look at Trevor's medley in reply, which can only make it look worse
+      const f = top.medley; top.medley = null; top.v2 += mixOf() * f(); looks++;
+      for (let j = 0; j < done; j++) if (cand[j].v2 > top.v2) top = cand[j];
     }
     best = top; pool = cand.filter(lf => lf.v2 != null); nDeep = pool.length;
   }
