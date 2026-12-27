@@ -88,7 +88,7 @@ body.mview{background:var(--out)}
 .eye svg{width:18px;height:12px;display:block}
 .oppinfo .cardb img{width:calc(var(--mini)*.8)} .oppinfo .cardb{margin-right:3px}
 .backs{display:flex} .backs img{width:calc(var(--mini)*.55);border-radius:4px;margin-left:-8px;box-shadow:0 1px 3px #0008} .backs img:first-child{margin-left:0}
-.iconbtn:disabled{opacity:.35;cursor:default}
+.iconbtn:disabled{opacity:.35;cursor:default} .gmute{padding-left:.55em;padding-right:.55em;text-shadow:none}
 .iconbtn{margin-left:6px;border-image-source:var(--btn-deep);padding:.2em .8em .4em;flex:none;min-height:30px}
 #bridgewrap{position:relative;flex:none;padding-inline:calc(var(--dw) + 6px);margin-block:2px}
 #bridge{position:relative;aspect-ratio:1890/426;flex:none;   /* the board's own shape, on every screen */
@@ -513,7 +513,7 @@ function barHtml(S, p) {
   return `<button class="face" data-a="zoomwiz" data-id="${w}" data-peek="wz_${w}" aria-label="${esc(WIZ[w].n)}: read powers"><img src="${face(w)}" alt=""></button>
     <div class="who"><b>${p === HUMAN ? 'You · ' : ''}${esc(WIZ[w].n)}</b><span class="lbl">${p === HUMAN ? esc(WIZ[w].title) : (M.cfg.oppName ? esc(M.cfg.oppName) + ' · ' : '') + (M.cfg.oppLabel ? esc(M.cfg.oppLabel) : M.cfg.online ? 'Online opponent' : M.cfg.puzzle ? 'Puzzle opponent' : 'CPU · ' + LEVEL_NAMES[M.cfg.level]) + (S.ed === 2 || M.cfg.puzzle ? '' : ' · 1st Edition')}</span></div>
     ${gemsHtml(S, p)}${hd}<div class="oppinfo">${hand}</div><div class="items">${it}</div>
-    ${p === HUMAN ? `<button class="iconbtn" data-a="undo" id="undobtn" title="Take back your last choice. Not available once something hidden has been revealed." ${M.cfg.online || M.rp ? 'hidden' : ''} ${M.hist && M.hist.length && !M.busy && !M.G.over && M.G.req && M.G.req.p === HUMAN ? '' : 'disabled'}>Undo</button><button class="iconbtn" data-a="tip" id="tipbtn" ${M.cfg.tips && !M.cfg.online && !M.rp ? '' : 'hidden'}>Tip</button><button class="iconbtn" data-a="log">Log</button><button class="iconbtn" data-a="menu">Menu</button>` : ''}`;
+    ${p === HUMAN ? `<button class="iconbtn" data-a="undo" id="undobtn" title="Take back your last choice. Not available once something hidden has been revealed." ${M.cfg.online || M.rp ? 'hidden' : ''} ${M.hist && M.hist.length && !M.busy && !M.G.over && M.G.req && M.G.req.p === HUMAN ? '' : 'disabled'}>Undo</button><button class="iconbtn" data-a="tip" id="tipbtn" ${M.cfg.tips && !M.cfg.online && !M.rp ? '' : 'hidden'}>Tip</button><button class="iconbtn gmute" data-a="mute" aria-label="Mute sound" aria-pressed="${!P.opt.sound}" title="${P.opt.sound ? 'Mute sound' : 'Turn sound on'}">${P.opt.sound ? '🔊' : '🔇'}</button><button class="iconbtn" data-a="log">Log</button><button class="iconbtn" data-a="menu">Menu</button>` : ''}`;
 }
 function render() {
   if (!M) return;
@@ -1067,7 +1067,7 @@ document.addEventListener('input', ev => {
   if (t.id === 'rpseek') rpSeek(+t.value);
 });
 document.addEventListener('change', ev => { if (ev.target.id === 'rpfilein') return rpImportFile(ev.target.files && ev.target.files[0]); const t = ev.target.dataset && ev.target.dataset.t; if (!t) return; P.opt[t] = ev.target.checked; saveProf(); if (t === 'mview') applyView(); if (t === 'ed2' && !M) { if (!$('#setup').hidden) drawSetup(); if ($('#ov').classList.contains('show')) optionsSheet(); } });
-function muteDraw() { const b = $('#tmute'); if (!b) return; b.textContent = P.opt.sound ? '🔊' : '🔇'; b.setAttribute('aria-pressed', String(!P.opt.sound)); b.title = P.opt.sound ? 'Mute sound' : 'Turn sound on'; }
+function muteDraw() { for (const b of document.querySelectorAll('#tmute, .gmute')) { b.textContent = P.opt.sound ? '🔊' : '🔇'; b.setAttribute('aria-pressed', String(!P.opt.sound)); b.title = P.opt.sound ? 'Mute sound' : 'Turn sound on'; } }   // (the title's button and the one beside Menu during a match)
 /* Exit: only the desktop app and the Android app have somewhere to exit to. */
 const canExit = () => !!(window.DBDesk && DBDesk.quit) || !!(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform());
 function exitGame() { try { if (window.DBDesk && DBDesk.quit) DBDesk.quit(); else if (window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.App) Capacitor.Plugins.App.exitApp(); } catch (e) {} }
